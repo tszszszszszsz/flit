@@ -10,6 +10,11 @@ data class ReplIo(
     val readLine: () -> String?,
     val out: (String) -> Unit,
     val err: (String) -> Unit,
+    /**
+     * Prompt sink: unlike [out], it must not append a newline, otherwise the
+     * cursor moves to the next line and input is typed below the prompt.
+     */
+    val rawOut: (String) -> Unit = { out(it) },
     val readSecret: ((String) -> CharArray?)? = null,
 )
 
@@ -48,7 +53,7 @@ class Repl(
         started = true
         while (true) {
             val prompt = ShellPrompt.text(theme, cliName)
-            if (prompt.isNotEmpty()) io.out(prompt)
+            if (prompt.isNotEmpty()) io.rawOut(prompt)
             val line = io.readLine()
             if (line == null) {
                 // EOF ends the loop with status 0. It is not a command result:

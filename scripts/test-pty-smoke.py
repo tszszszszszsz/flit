@@ -9,6 +9,7 @@ peers; that path stays covered by the in-memory PURE seam tests.
 
 import os
 import pty
+import re
 import select
 import subprocess
 import sys
@@ -83,6 +84,15 @@ def main():
         stop()
         return 1
     print("PASS: interactive greeting carries SGR color")
+
+    prompt = read_until(master, [b"flit> "])
+    # A colour reset may follow the prompt text; a line break may not.
+    prompt_text = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", prompt)
+    if not prompt_text.endswith(b"flit> "):
+        print("FAIL: prompt was followed by a line break")
+        stop()
+        return 1
+    print("PASS: prompt stays on the current line")
 
     os.write(master, b"help\n")
     index = read_until(master, [b"Commands", b"Operator"])

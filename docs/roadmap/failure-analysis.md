@@ -267,7 +267,7 @@ device walk. `DownloadRouteDoorTest` was the earlier name; the slice names
 `DownloadTokenTest`, `DownloadCodeTest`, `DownloadCliTest` and
 `DownloadHarnessTest` (`docs/TESTING.md` §4.11). No device walk is scheduled in
 the slice. Counts must come from a fresh forced XML; stale XML can report green
-against an older class layout. The 1,476 inventory is the last recorded XML and
+against an older class layout. The 1,479 inventory is the last recorded XML and
 predates the slice; no new case count is claimed here.
 
 ### First slice — current contract and residual gaps

@@ -64,6 +64,12 @@ fun main(argv: Array<String>) {
         // styling; literal shell text is authored here and carries no secret.
         out = { line -> println(line) },
         err = { line -> System.err.println(line) },
+        // The prompt must stay on the current line; println would move the
+        // cursor down and make typed input appear below the prompt.
+        rawOut = { text ->
+            print(text)
+            System.out.flush()
+        },
     )
     // Group tokens are registered so help and completion cover the W4 surface.
     // parse-qr and bt-sim stay one-shot-only and are shown as boundaries.
@@ -189,6 +195,9 @@ internal suspend fun shellDispatch(
             relaySend = { fp, files, pin, relay, token ->
                 oneShotRelaySend(fp, files, pin, relay, token, sinks, session)
             },
+            serveStart = { argv -> host.startServe(argv) },
+            serveStatus = { host.status() },
+            serveStop = { host.stop() },
         )
         name in setOf("create", "join", "post", "poll", "vote", "file", "receipt", "pad",
             "role", "kick", "leave", "sync") -> ShellCircleCommands.dispatch(
@@ -359,8 +368,14 @@ internal class HostRuntime(
 ) {
     @Volatile private var process: Process? = null
     @Volatile private var handoffShown = false
+    @Volatile private var label = "host"
 
-    fun start(argv: List<String>): Int {
+    fun start(argv: List<String>): Int = launch(argv, handoffTicket = true, jobLabel = "host")
+
+    /** Start the real one-shot serve child so nearby devices can find this box. */
+    fun startServe(argv: List<String>): Int = launch(argv, handoffTicket = false, jobLabel = "serve")
+
+    private fun launch(argv: List<String>, handoffTicket: Boolean, jobLabel: String): Int {
         if (process?.isAlive == true) return 2
         val java = System.getProperty("java.home") + "/bin/java"
         val cp = System.getProperty("java.class.path")
@@ -371,11 +386,12 @@ internal class HostRuntime(
             return 1
         }
         process = child
+        label = jobLabel
         Thread {
             try {
                 child.inputStream.bufferedReader().lineSequence().forEach { line ->
                     val isTicket = line.contains("download code flit://get?")
-                    if (isTicket && theme.interactive && !handoffShown) {
+                    if (handoffTicket && isTicket && theme.interactive && !handoffShown) {
                         handoffShown = true
                         io.out(line)
                     } else {
@@ -386,16 +402,16 @@ internal class HostRuntime(
                 // A destroyed child ends the stream; no status is inferred here.
             }
         }.apply {
-            name = "flit-host-output"
+            name = "flit-$jobLabel-output"
             isDaemon = true
         }.start()
         return 0
     }
 
     fun status(): String = when {
-        process == null -> "host idle"
-        process?.isAlive == true -> "host running"
-        else -> "host stopped"
+        process == null -> "$label idle"
+        process?.isAlive == true -> "$label running"
+        else -> "$label stopped"
     }
 
     fun stop() {

@@ -58,6 +58,9 @@ object ShellSendFlow {
     private const val SEND_DONE = "send finished"
     private const val SERVE_HANDLE = "serve handle: bounded helper owned by the lifecycle runtime"
     private const val SERVE_BOUNDARY = "no auto-accept change; this command starts no listener"
+    private const val SERVE_STARTED = "serve started; nearby devices can find this box"
+    private const val SERVE_FAILED = "serve failed"
+    private const val SERVE_STOPPED = "serve stopped; child sockets may stay bound until JVM exit"
 
     /** The exact transfer surface, in registration order. No aliases. */
     fun commands(): List<CommandSpec> = listOf(
@@ -71,7 +74,7 @@ object ShellSendFlow {
             name = "serve",
             group = GROUP,
             helpLine = "serve files to a peer",
-            detail = "Requires explicit consent and records a bounded background handle owned by the lifecycle runtime. No listener starts here and no auto-accept setting changes.",
+            detail = "Requires explicit consent, then starts one bounded background serve helper that announces this box to nearby devices. --dir, --port, --alias and --hidden are forwarded. No auto-accept setting changes; exit stops the helper.",
         ),
     )
 
@@ -87,12 +90,15 @@ object ShellSendFlow {
         session: Session,
         send: (target: String, files: List<String>, offerCode: String?, pin: String?) -> Int,
         relaySend: ((fp: String, files: List<String>, pin: String?, relay: String, token: String?) -> Int)? = null,
+        serveStart: ((argv: List<String>) -> Int)? = null,
+        serveStatus: (() -> String)? = null,
+        serveStop: (() -> Unit)? = null,
     ): Int {
         val command = tokens.firstOrNull()?.let(::canonical)
             ?: return refuse(io, theme, UNKNOWN_COMMAND)
         return when (command) {
             "send" -> sendFlow(tokens, io, theme, session, send, relaySend)
-            "serve" -> serveFlow(tokens, io, theme, session)
+            "serve" -> serveFlow(tokens, io, theme, session, serveStart, serveStatus, serveStop)
             else -> refuse(io, theme, UNKNOWN_COMMAND)
         }
     }
@@ -201,18 +207,65 @@ object ShellSendFlow {
         io: ReplIo,
         theme: Theme,
         session: Session,
+        serveStart: ((argv: List<String>) -> Int)?,
+        serveStatus: (() -> String)?,
+        serveStop: (() -> Unit)?,
     ): Int {
-        val options = parse(tokens)
-        if (options.badOption) return refuse(io, theme, BAD_OPTION)
+        val verb = tokens.getOrNull(1)?.lowercase(Locale.ROOT)
+        if (verb == "status") {
+            emit(io, theme, Tone.VALUE, serveStatus?.invoke() ?: SERVE_HANDLE, emptySet())
+            return 0
+        }
+        if (verb == "stop") {
+            serveStop?.invoke()
+            emit(io, theme, Tone.MUTED, SERVE_STOPPED, emptySet())
+            return 0
+        }
+        // Fold only the one-shot serve flags we understand. Nothing is expanded
+        // or rewritten into an action; an unknown flag is ignored, never echoed.
+        val argv = ArrayList<String>()
+        argv += "serve"
+        var yes = false
+        var i = 1
+        while (i < tokens.size) {
+            val token = tokens[i]
+            when {
+                token == "--yes" -> yes = true
+                token == "--hidden" -> argv += token
+                token == "--dir" || token == "--dest" || token == "--port" || token == "--alias" -> {
+                    val value = tokens.getOrNull(i + 1)
+                    if (value.isNullOrEmpty() || value.length > MAX_VALUE ||
+                        value.any { it.isISOControl() }
+                    ) return refuse(io, theme, BAD_OPTION)
+                    argv += if (token == "--dest") "--dir" else token
+                    argv += value
+                    i++
+                }
+                token.startsWith("--") -> Unit
+            }
+            i++
+        }
         val secrets = session.secrets().toSet()
         if (!exchangeConsent(
-            io, theme, options.yes, "allow incoming transfers?", SERVE_DECLINED, SERVE_REQUIRED, secrets,
+            io, theme, yes, "allow incoming transfers?", SERVE_DECLINED, SERVE_REQUIRED, secrets,
         )) return 2
-        // Bounded boundary: no ProtocolServer, no listener, no discovery join,
-        // no auto-accept flag flip. The lifecycle runtime owns a real serve job.
-        emit(io, theme, Tone.VALUE, SERVE_HANDLE, secrets)
-        emit(io, theme, Tone.MUTED, SERVE_BOUNDARY, secrets)
-        return 0
+        if (serveStart == null) {
+            emit(io, theme, Tone.VALUE, SERVE_HANDLE, secrets)
+            emit(io, theme, Tone.MUTED, SERVE_BOUNDARY, secrets)
+            return 0
+        }
+        val status = try {
+            serveStart(argv)
+        } catch (_: Exception) {
+            return 2
+        }
+        emit(
+            io, theme,
+            if (status == 0) Tone.SUCCESS else Tone.ERROR,
+            if (status == 0) SERVE_STARTED else SERVE_FAILED,
+            secrets,
+        )
+        return status
     }
 
     /** One EXCHANGE-tier consent choke point for both commands. */

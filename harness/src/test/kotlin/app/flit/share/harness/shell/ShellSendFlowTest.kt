@@ -667,4 +667,63 @@ class ShellSendFlowTest {
         assertTrue(s.joined().contains("not available"))
         assertFalse(s.joined().contains(ANCHOR))
     }
+
+    // ==== serve job ==========================================================
+
+    private class ServeRuntime {
+        var starts = 0
+        var lastArgv: List<String> = emptyList()
+        var statusText = "serve idle"
+        var stops = 0
+        val start: (List<String>) -> Int = { argv -> starts++; lastArgv = argv; 0 }
+        val status: () -> String = { statusText }
+        val stop: () -> Unit = { stops++ }
+    }
+
+    private fun serveDispatch(tokens: List<String>, s: Sinks, r: ServeRuntime, yes: Boolean = true) =
+        runBlocking {
+            ShellSendFlow.dispatch(
+                tokens, s.io(), Theme.PLAIN, Session(), Recorder().send,
+                null, r.start, r.status, r.stop,
+            )
+        }
+
+    @Test
+    fun serveStartsARealBoundedHelperAfterConsent() {
+        val s = Sinks()
+        val r = ServeRuntime()
+        assertEquals(0, serveDispatch(
+            listOf("serve", "--dir", "/tmp/share", "--port", "53320", "--hidden", "--yes"), s, r,
+        ))
+        assertEquals(1, r.starts)
+        assertEquals(listOf("serve", "--dir", "/tmp/share", "--port", "53320", "--hidden"), r.lastArgv)
+        assertTrue(s.joined().contains("nearby devices can find this box"))
+    }
+
+    @Test
+    fun serveRefusesWithoutConsentAndStartsNothing() {
+        val s = Sinks()
+        val r = ServeRuntime()
+        assertEquals(
+            2, runBlocking {
+                ShellSendFlow.dispatch(
+                    listOf("serve"), s.io(), Theme.PLAIN, Session(), Recorder().send,
+                    null, r.start, r.status, r.stop,
+                )
+            },
+        )
+        assertEquals(0, r.starts)
+        assertTrue(s.joined().contains("confirmation required"))
+    }
+
+    @Test
+    fun serveStatusAndStopAreReachable() {
+        val s = Sinks()
+        val r = ServeRuntime()
+        r.statusText = "serve running"
+        assertEquals(0, serveDispatch(listOf("serve", "status"), s, r))
+        assertTrue(s.joined().contains("serve running"))
+        assertEquals(0, serveDispatch(listOf("serve", "stop"), s, r))
+        assertEquals(1, r.stops)
+    }
 }

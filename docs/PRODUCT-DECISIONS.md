@@ -131,7 +131,7 @@ File drops push bytes through `sendFiles`; the signed announcement alone did not
 | Interactive CLI | landed in source at W5 as a local-only `flit` shell; one-shot `flit-cli` unchanged; no device walk and no release claim; counts from the fresh four-module XML below |
 
 `v0.3.2` is the planned security closeout release, not a published one. Last
-recorded XML (2026-11-28): 1,476 = 463 protocol + 187 core + 257 app + 569
+recorded XML (2026-11-28): 1,479 = 463 protocol + 187 core + 257 app + 572
 harness, zero failures/errors/skipped from the fresh four-module `--rerun-tasks`
 XML cross-checked with `check-test-xml.py`; it includes the shell test cases.
 The release assembly claim is unchanged. The prepare

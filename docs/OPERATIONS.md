@@ -6,8 +6,8 @@
 The historical full-suite count was **778 tests**: 362 protocol + 324 app + 92
 harness in the three-module layout, and the same total in the first four-module
 projection of 362 protocol + 112 core + 212 app + 92 harness. After the security
-closeout wave the last recorded four-module test XML is **1,476 tests**, split as
-463 protocol + 187 core + 257 app + 569 harness, with zero failures, zero errors
+closeout wave the last recorded four-module test XML is **1,479 tests**, split as
+463 protocol + 187 core + 257 app + 572 harness, with zero failures, zero errors
 and zero skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That XML is the current inventory and the projected split
@@ -521,8 +521,9 @@ flag is added to any one-shot command and no wire surface changes.
 whole session and writes only through injected stdout and stderr sinks. On
 launch it starts one listen-only discovery daemon and prints a greeting whose
 first line names `flit`, `help` and `exit`, with a second line pointing to
-`help`. A prompt follows on a terminal. The prompt is printed only when stdout
-is a terminal; with piped stdin
+`help`. A prompt follows on a terminal through the raw output sink, so typing happens
+on the same line as `flit> ` rather than below it. The prompt is printed only
+when stdout is a terminal; with piped stdin
 or redirected stdout it is empty. A piped session prints the greeting, reads
 lines until EOF and returns with status 0, so `printf '' | flit` prints the
 greeting and exits. Blank lines, comment lines and over-long lines produce no
@@ -567,8 +568,8 @@ Circle (`create`, `join`, `post`, `poll`, `vote`, `file`, `receipt`, `pad`,
 `role`, `kick`, `leave`, `sync`), Carry (`courier` and `parcel` verbs), and
 Operator (`trust`, `gates`, `pair`, `qr`, `relay`, `panic`). `parse-qr` and
 `bt-sim` are registered as recorded boundaries: help explains them but they are
-not executable from the shell, and `flit-cli` remains their route. `host` and
-`ticket` are not executable from the shell at this record. Aliases are
+not executable from the shell, and `flit-cli` remains their route. `host`,
+`ticket`, `serve` and relay `send` are executable from the shell. Aliases are
 `ls|dir → list`, `dl|download|fetch → get`, `select → use`, `jobs → status`,
 `?|h → help`, `q|quit → exit` and `config → set`. `forget` is a secret-clear
 builtin, not a peer-row verb; peer removal is a boundary.
@@ -882,8 +883,8 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :app
     :app:assembleRelease :harness:installDist
 ```
 
-Projected/last-green inventory: 1,476 tests (463 protocol + 187 core + 257 app +
-569 harness) from the last recorded four-module test XML, with zero failures,
+Projected/last-green inventory: 1,479 tests (463 protocol + 187 core + 257 app +
+572 harness) from the last recorded four-module test XML, with zero failures,
 zero errors and zero skipped cases. The earlier four-module projection (362 +
 112 + 212 + 92) and the three-module split (362 + 324 + 92) are historical, both
 778; the current split adds the security-wave cases. The release assembly is green after the R8 keep-rule fix; no finished-release claim follows from it. CI runs the same task set at
@@ -1152,7 +1153,7 @@ prompt and number-key entry; record PTY availability with the capture, because a
 skip is a recorded boundary and not a green run. This recipe runs on one box and
 adds no row to the device-walk evidence table.
 
-### 6.14 Relay send, host and ticket from the interactive shell
+### 6.14 Relay send, serve, host and ticket from the interactive shell
 
 These flows are box-only evidence: one machine runs the pairer and both peers,
 with two `FLIT_HARNESS_HOME` values so the identities differ. No phone-to-phone
@@ -1169,6 +1170,13 @@ printf 'send <FP> ./shot.jpg --relay 127.0.0.1:53318 --token T --yes\nexit\n' | 
 # Or the same route from the one-shot CLI.
 FLIT_HARNESS_HOME=$PWD/s flit-cli send <FP> ./shot.jpg --relay 127.0.0.1:53318 --token T
 ```
+
+A `serve` typed in the shell starts the real one-shot receiver as one bounded
+child helper: it announces on the network, so a phone running a separate
+identity lists this box under Nearby devices. `serve status` reports the
+helper phase and `serve stop` ends it; `exit` also stops it. A box-only check
+with two `FLIT_HARNESS_HOME` values saw the shell's `serve` announced and
+listed by a separate `flit-cli discover`.
 
 `scripts/test-relay-e2e.sh` runs the receiver, pairer and CLI sender in one
 command and checks the landing byte-for-byte. TLS runs inside the paired pipe.

@@ -17,6 +17,7 @@ class ReplTest {
         val pending = lines.toMutableList()
         val out = mutableListOf<String>()
         val err = mutableListOf<String>()
+        val raw = mutableListOf<String>()
         var reads = 0
         var secretReads = 0
 
@@ -27,6 +28,7 @@ class ReplTest {
             },
             out = { out += it },
             err = { err += it },
+            rawOut = { raw += it },
             readSecret = { _ ->
                 secretReads++
                 charArrayOf('n', 'o', 't', '-', 'a', '-', 's', 'e', 'c', 'r', 'e', 't')
@@ -293,7 +295,9 @@ class ReplTest {
         val repl = Repl(builtins, { tokens, _ -> seen += tokens; 0 }, h.io, interactivePlain, "flit")
         assertEquals(0, repl.run())
         assertEquals(2, h.reads)
-        assertEquals(2, h.out.count { it == "flit> " })
+        assertEquals(2, h.raw.count { it == "flit> " })
+        assertTrue(h.raw.all { '\n' !in it && '\r' !in it }, "prompt must stay on the current line")
+        assertTrue(h.out.none { it == "flit> " }, "prompt must not use the newline-ending out sink")
         assertEquals(listOf(listOf("help")), seen)
         assertNoEsc(h.out + h.err)
         assertEquals(0, h.secretReads)
