@@ -100,7 +100,9 @@ internal class PosixLineEditor(
     private fun enterRawMode(): Boolean {
         val saved = runStty("-g")
         if (!saved.ok || saved.output.isBlank()) return false
-        if (!runStty("raw", "-echo").ok) {
+        // cbreak, not `raw`: `raw` clears OPOST/ONLCR so println() stops
+        // advancing lines and the menu collapses into one wrapped row.
+        if (!runStty("-echo", "-icanon", "min", "1", "time", "0").ok) {
             // Best-effort undo of a partial setup before falling back.
             runStty(saved.output)
             return false
