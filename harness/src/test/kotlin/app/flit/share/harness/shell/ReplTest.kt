@@ -310,6 +310,7 @@ class ReplTest {
         var cleanup = 0
         val editor = object : InteractiveLineSource {
             override fun readLine(): String? = if (lines.isEmpty()) null else lines.removeFirst()
+            override fun suspendEcho(block: () -> CharArray?): CharArray? = block()
             override fun close() { closes++ }
         }
         val h = harness()
@@ -331,6 +332,7 @@ class ReplTest {
         var cleanup = 0
         val editor = object : InteractiveLineSource {
             override fun readLine(): String? = null
+            override fun suspendEcho(block: () -> CharArray?): CharArray? = block()
             override fun close() { closes++ }
         }
         val failure = runCatching {

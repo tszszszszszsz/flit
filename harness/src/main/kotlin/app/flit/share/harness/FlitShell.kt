@@ -119,18 +119,15 @@ fun main(argv: Array<String>) {
     // Raw input only on a real stdin TTY. A piped session keeps the original
     // readLine path byte-for-byte, even when FLIT_TTY=1 came from stdout.
     val editor = if (theme.interactive && stdinIsTty()) {
-        runCatching { PosixLineEditor(io, registry, history, theme) }.getOrNull()
+        runCatching { PosixLineEditor(io, registry, history, theme, secrets = { session.secrets() }) }.getOrNull()
     } else null
     val replIo = if (editor == null) io else io.copy(
         editor = editor,
         // Guided answers and hidden input live on fd 0 too. Route ordinary
-        // answers through the editor and restore the terminal before a
-        // password read so Console.readPassword keeps its canonical contract.
+        // answers through the editor and suspend raw mode (not close it) for a
+        // password read, so the shell stays usable after the hidden prompt.
         readLine = { editor.readLine() },
-        readSecret = { prompt ->
-            editor.close()
-            io.readSecret?.invoke(prompt)
-        },
+        readSecret = { prompt -> editor.suspendEcho { io.readSecret?.invoke(prompt) } },
     )
     val status = runBlocking {
         val collector = startCollector(io, theme)
@@ -176,7 +173,9 @@ internal suspend fun shellDispatch(
         name.isNotBlank() && name.length <= 128 && name.none { it.isISOControl() } &&
             registry.resolve(name)?.available == true
     }
-    if (canonical != null) {
+    // On a TTY the editor records the submitted name in finishLine. Record
+    // here only for the plain readLine path, so a name is never stored twice.
+    if (canonical != null && sinks.editor == null) {
         val next = ShellHistory.append(history.toList(), canonical)
         history.clear()
         history.addAll(next)

@@ -125,7 +125,10 @@ class ShellDownloadFlowTest {
         assertEquals(0, dispatch(
             listOf("ticket", TICKET, "--all", "--host-fp", ANCHOR, "--yes"), s, r,
         ))
-        assertEquals(listOf("get", TICKET, "--host-fp", ANCHOR, "--all"), r.ticketArgv)
+        assertEquals(
+            listOf("get", TICKET, "--host-fp", ANCHOR, "--dest", "flit-downloads", "--all"),
+            r.ticketArgv,
+        )
         assertFalse(s.joined().contains(ANCHOR))
         assertFalse(s.joined().contains(TOKEN))
     }

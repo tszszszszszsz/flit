@@ -22,6 +22,7 @@ object ShellDownloadFlow {
     private const val MAX_CODE = 2048
 
     private const val UNKNOWN = "unknown download command"
+    private const val DEFAULT_DEST = "flit-downloads"
     private const val BAD_OPTION = "invalid download option"
     private const val BAD_PORT = "invalid port"
     private const val BAD_DIR = "invalid directory"
@@ -152,7 +153,13 @@ object ShellDownloadFlow {
         argv += if (options.flags.contains("--all")) "get" else "list"
         argv += raw
         if (anchor != null) { argv += "--host-fp"; argv += anchor }
-        if (options.flags.contains("--all")) argv += "--all"
+        if (options.flags.contains("--all")) {
+            // The one-shot `get` refuses a missing --dest; supply a bounded,
+            // caller-visible landing directory so `--all` actually downloads.
+            val dest = options.values["--dest"] ?: DEFAULT_DEST
+            argv += "--dest"; argv += dest
+            argv += "--all"
+        }
         return try {
             useTicket(argv)
         } catch (_: Exception) {
@@ -196,7 +203,7 @@ object ShellDownloadFlow {
                 token == "--yes" -> yes = true
                 token == "--hidden" || token == "--all" -> flags += token
                 token == "--port" || token == "--dir" || token == "--alias" ||
-                    token == "--token" || token == "--host-fp" -> {
+                    token == "--dest" || token == "--token" || token == "--host-fp" -> {
                     val value = tokens.getOrNull(i + 1)
                     if (value.isNullOrEmpty()) bad = true
                     else { values[token] = value; i++ }
@@ -206,7 +213,7 @@ object ShellDownloadFlow {
                     val value = token.substringAfter('=')
                     if (value.isEmpty()) bad = true
                     else if (name == "--port" || name == "--dir" || name == "--alias" ||
-                        name == "--token" || name == "--host-fp") values[name] = value
+                        name == "--dest" || name == "--token" || name == "--host-fp") values[name] = value
                     else bad = true
                 }
                 token.startsWith("--") -> bad = true

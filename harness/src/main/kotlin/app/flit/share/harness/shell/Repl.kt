@@ -7,8 +7,14 @@ package app.flit.share.harness.shell
  * [close], which is idempotent.
  */
 interface InteractiveLineSource {
-    /** One line, or null at EOF, Ctrl-C or Ctrl-D. */
+    /** One line, or null at EOF/Ctrl-D. Ctrl-C returns an empty line (cancel). */
     fun readLine(): String?
+
+    /**
+     * Temporarily leave raw mode for a hidden-input read, then resume it.
+     * Unlike [close], this keeps the source usable for later lines.
+     */
+    fun suspendEcho(block: () -> CharArray?): CharArray?
 
     /** Restore terminal state; safe to call more than once. */
     fun close()

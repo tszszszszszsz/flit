@@ -24,6 +24,7 @@ internal class PosixLineEditor(
     private val registry: CommandRegistry,
     private val history: ArrayDeque<String>,
     private val theme: Theme,
+    private val secrets: () -> Collection<String> = { emptySet() },
     private val maxMenuRows: Int = DEFAULT_MENU_ROWS,
 ) : InteractiveLineSource {
 
@@ -43,6 +44,8 @@ internal class PosixLineEditor(
     private var menuIndex: Int = 0
     /** Menu rows currently painted below the header; zero when none is shown. */
     private var menuPaintedRows: Int = 0
+    private var menuScroll: Int = 0
+    private var shutdownHook: Thread? = null
 
     override fun readLine(): String? {
         if (closed) return null
@@ -76,7 +79,9 @@ internal class PosixLineEditor(
             for (key in parsed.keys) {
                 when (val effect = handleKey(key)) {
                     is EditorEffect.Submit -> return finishLine(effect.line)
-                    EditorEffect.Interrupt -> return finishControl()
+                    // Ctrl-C cancels the current line, not the whole shell.
+                    EditorEffect.Interrupt -> return cancelLine()
+                    // Ctrl-D on an empty line is the only editor-driven EOF.
                     EditorEffect.EndOfInput -> return finishControl()
                     EditorEffect.None -> Unit
                 }
@@ -89,11 +94,11 @@ internal class PosixLineEditor(
     override fun close() {
         if (closed) return
         closed = true
-        if (!rawActive) return
-        val mode = savedMode
-        savedMode = null
-        rawActive = false
-        if (mode != null) runStty(mode)
+        restoreQuietly()
+        shutdownHook?.let { hook ->
+            runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
+            shutdownHook = null
+        }
     }
 
     // -- terminal mode -------------------------------------------------------
@@ -104,14 +109,49 @@ internal class PosixLineEditor(
         if (!saved.ok || saved.output.isBlank()) return false
         // cbreak, not `raw`: `raw` clears OPOST/ONLCR so println() stops
         // advancing lines and the menu collapses into one wrapped row.
-        if (!runStty("-echo", "-icanon", "min", "1", "time", "0").ok) {
-            // Best-effort undo of a partial setup before falling back.
+        // -isig keeps Ctrl-C as byte 0x03 so the editor, not SIGINT, handles
+        // cancel and the finally restore always runs.
+        if (!runStty("-echo", "-icanon", "-isig", "min", "1", "time", "0").ok) {
             runStty(saved.output)
             return false
         }
         savedMode = saved.output
         rawActive = true
+        // Backstop for exits that bypass finally (SIGTERM, JVM shutdown).
+        val hook = Thread { restoreQuietly() }
+        runCatching { Runtime.getRuntime().addShutdownHook(hook) }
+        shutdownHook = hook
         return true
+    }
+
+    /** Restore once; idempotent and safe from a shutdown thread. */
+    private fun restoreQuietly() {
+        val mode = savedMode ?: return
+        savedMode = null
+        rawActive = false
+        runStty(mode)
+    }
+
+    /**
+     * Leave raw mode for a hidden prompt, then resume it. The editor stays
+     * usable afterwards; only [close] ends it permanently.
+     */
+    override fun suspendEcho(block: () -> CharArray?): CharArray? {
+        if (closed || !rawActive) return block()
+        val mode = savedMode ?: return block()
+        restoreQuietly()
+        return try {
+            block()
+        } finally {
+            if (!closed && !rawActive) {
+                if (runStty("-echo", "-icanon", "-isig", "min", "1", "time", "0").ok) {
+                    savedMode = mode
+                    rawActive = true
+                }
+                decoderState = DecoderState.Idle
+                shown = ""
+            }
+        }
     }
 
     /** One stty invocation, with its exit status and any captured stdout. */
@@ -167,15 +207,28 @@ internal class PosixLineEditor(
         return null
     }
 
+    /** Ctrl-C clears the in-progress line and returns to a fresh prompt. */
+    private fun cancelLine(): String {
+        editor = LineEditor.empty(editor.history)
+        shown = ""
+        if (theme.interactive) io.rawOut("\r")
+        return ""
+    }
+
     /** Record only the first token, never the full line, an argument or a secret. */
     private fun recordSubmission(line: String) {
         val name = ShellHistory.nameOf(line) ?: return
-        val names = ShellHistory.append(history.toList(), name)
+        // Same rule as shellDispatch: only a registered, available, bounded,
+        // control-free canonical name is replayable. No argument, pasted URI,
+        // pin or unknown token ever enters the deque.
+        val canonical = registry.resolve(name)?.name?.takeIf { candidate ->
+            candidate.length <= 128 && candidate.none { it.isISOControl() } &&
+                registry.resolve(candidate)?.available == true
+        } ?: return
+        val names = ShellHistory.append(history.toList(), canonical)
         history.clear()
         history.addAll(names)
-        // The reducer's own view is updated too, then re-synced to the bounded
-        // list so Up cannot walk past the oldest remembered name.
-        editor = LineEditor.record(editor, name).state.copy(
+        editor = LineEditor.record(editor, canonical).state.copy(
             history = names,
             historyIndex = names.size,
         )
@@ -191,15 +244,12 @@ internal class PosixLineEditor(
      */
     private fun syncEcho(force: Boolean) {
         if (!theme.interactive) return
-        val safe = ShellRedact.scrub(editor.buffer, emptyList())
+        // Always redraw the whole scrubbed line. A suffix-only echo would show
+        // a growing pin or ticket token one character at a time before the
+        // redactor can recognise its full shape.
+        val safe = ShellRedact.scrub(editor.buffer, secrets())
         if (!force && safe == shown) return
-        if (!force && safe.startsWith(shown) && safe.length > shown.length &&
-            editor.cursor == editor.buffer.length
-        ) {
-            io.rawOut(theme.render(Tone.PLAIN, safe.substring(shown.length)))
-        } else {
-            io.rawOut("\r" + prompt() + theme.render(Tone.PLAIN, safe))
-        }
+        io.rawOut("\r" + prompt() + theme.render(Tone.PLAIN, safe))
         shown = safe
     }
 
@@ -217,10 +267,12 @@ internal class PosixLineEditor(
     private fun eraseLine(): String = ESC + "[2K"
 
     private fun openMenu() {
-        val rows = slashMenuRows(registry.all(), limit = menuLimit())
+        // Keep the whole list; render a bounded scrolling window over it.
+        val rows = slashMenuRows(registry.all(), limit = MAX_SLASH_MENU_ROWS)
         if (rows.isEmpty()) return
         menuRows = rows
         menuIndex = 0
+        menuScroll = 0
         menuOpen = true
         menuPaintedRows = 0
         paintMenu(opening = true)
@@ -234,9 +286,19 @@ internal class PosixLineEditor(
         return theme.render(tone, text)
     }
 
+    /** Small dropdown window size. */
+    private fun menuLimitWindow(): Int = maxMenuRows.coerceIn(1, MAX_SLASH_MENU_ROWS)
+
+    /** Keep the selected index inside the visible window. */
+    private fun ensureVisible() {
+        val window = menuLimitWindow()
+        if (menuIndex < menuScroll) menuScroll = menuIndex
+        if (menuIndex >= menuScroll + window) menuScroll = menuIndex - window + 1
+    }
+
     /**
      * Draw the menu once, then update it in place. The first paint writes the
-     * header and every row below the prompt. A repaint never writes the header
+     * header and a bounded window of rows below the prompt. A repaint never writes the header
      * again: in a colour TTY it lifts only the previously painted rows with
      * cursor-up plus erase-line and rewrites them, so the cursor ends on the
      * prompt and no second copy appears. A non-colour TTY has no ESC, so its
@@ -246,24 +308,39 @@ internal class PosixLineEditor(
      */
     private fun paintMenu(opening: Boolean) {
         if (!theme.interactive) return
-        val count = menuRows.size
-        if (count == 0) return
+        if (menuRows.isEmpty()) return
         val width = menuRows.maxOf { it.name.length }
+        // Render only a bounded window; all commands stay reachable by scrolling.
+        val start = menuScroll.coerceIn(0, menuRows.lastIndex)
+        val end = (start + menuLimitWindow()).coerceAtMost(menuRows.size)
+        val count = end - start
+        if (count == 0) return
         if (opening) {
             io.rawOut("\r\n")
             io.rawOut(theme.render(Tone.MUTED, MENU_HEADER) + "\n")
-            for (i in 0 until count) io.rawOut(menuRowText(i, width) + "\n")
+            for (i in start until end) io.rawOut(menuRowText(i, width) + "\n")
         } else if (theme.colors && menuPaintedRows > 0) {
             // Cursor sits on the prompt line; lift to the first painted row.
             io.rawOut(cursorUp(menuPaintedRows) + "\r")
-            for (i in 0 until menuPaintedRows) {
-                io.rawOut(eraseLine() + menuRowText(i, width) + "\n")
+            for (k in 0 until count) {
+                io.rawOut(eraseLine() + menuRowText(start + k, width) + "\n")
             }
-        } else {
-            // Non-colour: no cursor-up escape. Overprint the prompt line only.
-            io.rawOut("\r")
+            // Erase any leftover lines from a previously taller window.
+            for (k in count until menuPaintedRows) {
+                io.rawOut(eraseLine() + "\n")
+            }
+            if (menuPaintedRows > count) io.rawOut(cursorUp(menuPaintedRows - count) + "\r" + prompt())
+        } else if (!opening) {
+            // No ESC available on a non-colour TTY. Show the selected row on
+            // the prompt line with CR overprint, so navigation stays visible.
+            val indicatorWidth = 2 * menuRows.size.toString().length + 4 + width
+            val indicator = "(${menuIndex + 1}/${menuRows.size}) ${menuRows[menuIndex].name}"
+            io.rawOut("\r" + prompt() + theme.render(Tone.PLAIN, indicator.padEnd(indicatorWidth)))
+            menuPaintedRows = count
+            shown = ""
+            return
         }
-        io.rawOut(prompt())
+        if (!(theme.colors && menuPaintedRows > 0 && !opening && menuPaintedRows > count)) io.rawOut(prompt())
         menuPaintedRows = count
         shown = ""
     }
@@ -271,11 +348,13 @@ internal class PosixLineEditor(
     private fun handleMenuKey(key: Key): EditorEffect = when (key) {
         Key.Up -> {
             menuIndex = if (menuIndex <= 0) menuRows.lastIndex else menuIndex - 1
+            ensureVisible()
             paintMenu(opening = false)
             EditorEffect.None
         }
         Key.Down -> {
             menuIndex = if (menuIndex >= menuRows.lastIndex) 0 else menuIndex + 1
+            ensureVisible()
             paintMenu(opening = false)
             EditorEffect.None
         }
@@ -332,7 +411,7 @@ internal class PosixLineEditor(
         const val SLASH = 0x2F
         const val MENU_HEADER = "flit menu:"
         const val ESC = "\u001B"
-        /** A small dropdown, not a wall of commands. */
+        /** A small scrolling dropdown window, not the whole command list. */
         const val DEFAULT_MENU_ROWS = 8
     }
 }
