@@ -60,11 +60,17 @@ decisions bind the implementation. A slice that contradicts one of them is super
    persisting them; the redaction choke point never replaces a handoff with `<redacted>`
    on its one permitted display. The `EvidenceLevel` definition is a single sealed enum,
    not two class bodies.
-6. **Dispatch mode.** Hybrid, per D38: in-process for one-shot verbs whose handlers are
-   made `internal` and result-returning with injected `out`/`err`; subprocess only for
-   handlers that still call `exitProcess` or own private state. `exitProcess` remains
-   only in the one-shot `main` and in the shell launcher after the loop. Subprocess
-   stdout passes through the same redaction choke point as in-process output.
+6. **Dispatch mode.** Closed routing set per D38/R38: `dispatch` for bounded one-shots
+   made `internal`, result-returning and using injected `out`/`err`; a lifecycle runtime
+   (`HostRuntime`, `ServeRuntime`, `RelayRuntime`) for `host`, `serve` and `relay`, never
+   in-process through `dispatch`; `ProcessOneShotRunner` for handlers that still call
+   `exitProcess` or own private state. `dispatch` is `suspend`, with one `runBlocking` in
+   the launcher. `exitProcess` remains only in the one-shot `main` and in the shell
+   launcher after the loop. `ConsoleDelegate`'s raw `println` calls move to the injected
+   sinks; guided `get` sets `expectServerFp` from the session pin or ticket; the pin check
+   used by the shell is re-exported as a callable harness seam rather than the
+   `internal` protocol function. Subprocess stdout passes through the same redaction
+   choke point as in-process output.
 7. **TTY signal.** The installed `flit` launcher exports `FLIT_TTY` from a real stdout
    TTY probe. When `FLIT_TTY` is unset, a `/proc/self/fd/1` probe is authoritative; if
    that probe is unavailable, detection returns plain, not `System.console()`. `NO_COLOR`
