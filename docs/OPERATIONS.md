@@ -6,8 +6,8 @@
 The historical full-suite count was **778 tests**: 362 protocol + 324 app + 92
 harness in the three-module layout, and the same total in the first four-module
 projection of 362 protocol + 112 core + 212 app + 92 harness. After the security
-closeout wave the last recorded four-module test XML is **1,448 tests**, split as
-463 protocol + 187 core + 257 app + 541 harness, with zero failures, zero errors
+closeout wave the last recorded four-module test XML is **1,458 tests**, split as
+463 protocol + 187 core + 257 app + 551 harness, with zero failures, zero errors
 and zero skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That XML is the current inventory and the projected split
@@ -879,8 +879,8 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :app
     :app:assembleRelease :harness:installDist
 ```
 
-Projected/last-green inventory: 1,448 tests (463 protocol + 187 core + 257 app +
-541 harness) from the last recorded four-module test XML, with zero failures,
+Projected/last-green inventory: 1,458 tests (463 protocol + 187 core + 257 app +
+551 harness) from the last recorded four-module test XML, with zero failures,
 zero errors and zero skipped cases. The earlier four-module projection (362 +
 112 + 212 + 92) and the three-module split (362 + 324 + 92) are historical, both
 778; the current split adds the security-wave cases. The release assembly is green after the R8 keep-rule fix; no finished-release claim follows from it. CI runs the same task set at

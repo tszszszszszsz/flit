@@ -18,7 +18,7 @@
   SDK 37) with attached log, UI or state from a phone-centred walk. A CLI-only
   run stays SIM-HARN; a walk is claimed only where a completion note records one.
 
-Rig status: 463 protocol + 187 core + 257 app + 541 harness = 1,448 tests, 0
+Rig status: 463 protocol + 187 core + 257 app + 551 harness = 1,458 tests, 0
 failures, 0 errors, 0 skipped in the last full green test XML (2026-11-28,
 `docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
@@ -1735,7 +1735,7 @@ boundary (section below).
 The installed `flit` shell adds a local console surface, not a trust anchor and
 not a new wire path (`docs/CONTRACTS.md` §28). It grants no new trust, does not
 turn either prepare gate on, and leaves gate reachability a recorded boundary.
-No DEVICE row, security proof, version/tag claim or post-shell count is asserted
+No DEVICE row, security proof or version/tag claim is asserted
 here; shell captures are CODE for structure and PURE or SIM-HARN for tests.
 
 ### One redaction choke point before every sink

@@ -19,15 +19,15 @@ not turn it into evidence.
 | SIM-HARN | In-process runs over production endpoints — `ProtocolClient`, `ServerCore`/`LinkServer` and `RelayServer` with real TLS inside a pipe. PNG frames are rendered and decoded on one box. A piped installed-`flit` launcher smoke (Tier B) and a PTY smoke (Tier C) of the interactive shell are SIM-HARN; a Tier C result is recorded only when a PTY is available. | A radio path, a second physical phone, a camera, or peer-side confirmation outside that box. A CLI-only exercise with no phone observation stays at this level. |
 | DEVICE | An observation on physical hardware with logcat, UI capture, state files or a digest read tied to a phone-centred walk. | Anything not captured in that run. The recorded walks use one phone, one build and one session; they do not establish a larger mesh, a second phone, timing, throughput or power beyond the specific figures captured. Absence of an expected line is an observation; absence of a whole step is recorded as not verified. |
 
-Last recorded XML (2026-11-28): 1,448 = 463 protocol + 187 core + 257 app + 399
-harness, zero failures/errors/skipped; it predates the shell and no post-shell
-count is asserted here. The zero-skipped value is an observation with
+Last recorded XML (2027-02-04): 1,458 = 463 protocol + 187 core + 257 app + 551
+harness, zero failures/errors/skipped from the fresh four-module run after the
+shell landed. The zero-skipped value is an observation with
 `FLIT_HARNESS_HOME` unset and POSIX file attributes available; harness
 `assumeTrue` gates can skip otherwise. That figure is PURE and SIM-HARN evidence
 for the seams and in-process paths; it is not a device observation. The 778
 figure from the three-module layout is historical, and the full rig rerun,
-including all four assemblies, was recorded green after the R8 keep-rule change;
-that record also predates the shell. Assembly results are recorded separately in
+including all four assemblies, was recorded green after the R8 keep-rule change.
+Assembly results are recorded separately in
 `docs/TESTING.md` and are outside the JUnit XML. `docs/TESTING.md` §8 records a
 stale-output incident in which UP-TO-DATE tasks reported green against an older
 class layout, which is why counts are read from the XML and cross-checked against
@@ -117,8 +117,8 @@ registry. The seams are source-reachable (CODE) and pinned by in-memory tests
 `ShellRedactTest`, `ShellSocialGateGuardTest` and `ShellHelpTest`. The same scope
 caveat applies as to the rows above: these establish source reachability and
 deterministic seam behavior, not radio, peer-side confirmation or a second
-device. No count is asserted for these classes until a fresh four-module
-`--rerun-tasks` XML exists.
+device. These classes are included in the fresh four-module `--rerun-tasks`
+XML recorded in §1.
 
 ## 3. Medium confidence, with the specific gap
 
@@ -178,8 +178,8 @@ only when a PTY is available; the availability gate must be recorded beside the
 result so a skip is not silent. These are SIM-HARN captures: no peer-side
 confirmation beyond the in-process seams, no phone observation and no second
 device. Relay stays instruction-only and last, the prepare gates stay off in the
-host, and no remote part list is exposed by the shell. No count is asserted for
-these flows until a fresh four-module `--rerun-tasks` XML exists.
+host, and no remote part list is exposed by the shell. These flows are included
+in the fresh four-module `--rerun-tasks` XML recorded in §1.
 
 ## 4. Not established
 
@@ -342,5 +342,5 @@ A recorded PTY smoke of the shell remains SIM-HARN; it does not add a DEVICE row
 A later device walk against the current APK is a separate gate with its own
 evidence record, and this wave adds no shell row to the device-walk table. Shell
 counts come only from the closeout four-module `--rerun-tasks` XML cross-checked
-with `check-test-xml.py` and `flit-precommit.py`; until that record exists no
-post-shell count is asserted here.
+with `check-test-xml.py` and `flit-precommit.py`; the shell test cases are
+included in that record.

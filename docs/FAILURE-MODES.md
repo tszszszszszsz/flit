@@ -14,9 +14,8 @@
 | **DEVICE** | An observation on physical hardware with attached logcat, UI, state or digest from a phone-centred walk. A CLI-only or in-process run stays SIM-HARN. The dated walks are cited; nothing else is claimed as walked. |
 
 Current rig state: last recorded XML (2026-11-28, `docs/TESTING.md` §1) —
-**463 protocol + 187 core + 257 app + 541 harness = 1,448 tests, 0 failures, 0
-errors, 0 skipped**; it predates the shell and no post-shell count is asserted
-until a fresh `--rerun-tasks` XML exists. That result covers the four test tasks;
+**463 protocol + 187 core + 257 app + 551 harness = 1,458 tests, 0 failures, 0
+errors, 0 skipped** from the fresh four-module run after the shell landed. That result covers the four test tasks;
 the release assembly is also recorded green after the R8 keep-rule change. The 769 figure (359 + 323 + 87), the 714 figure
 (330 + 309 + 75) and the three-module 778 green figure are historical; the older
 302-test figure was green at `72225f8` and is historical too. The non-profit constraint holds
@@ -1050,7 +1049,7 @@ observation.
 The patches across protocol, core, app and harness add the refusals below. Each
 row states what retries, what concludes and what is kept. Evidence is CODE plus
 JVM PURE or in-process SIM/HARN; no row claims DEVICE, and none is a security
-proof. The 1,448-test inventory (`docs/TESTING.md` §1) is a test count, not a
+proof. The 1,458-test inventory (`docs/TESTING.md` §1) is a test count, not a
 device observation.
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
@@ -1092,8 +1091,8 @@ reachability, PURE from in-memory seams under
 `harness/src/test/kotlin/app/flit/share/harness/shell`, and SIM-HARN from a piped
 launcher smoke or a PTY smoke. A PTY smoke is recorded only when a PTY is
 available. No row claims DEVICE, a second phone, a radio walk or a security
-proof, and no count is asserted until a fresh four-module `--rerun-tasks` XML
-exists.
+proof; the counts for these classes are in the fresh four-module XML in
+`docs/TESTING.md` §1.
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
 | --- | --- | --- | --- | --- | --- |
@@ -1115,8 +1114,7 @@ exists.
 
 No row above claims DEVICE, a peer-side confirmation beyond the in-process
 seams, or a security proof. Test counts for these classes belong to the closeout
-XML in `docs/TESTING.md`, not to this table; none is asserted until that XML
-exists.
+XML in `docs/TESTING.md` §1, not to this table.
 
 ---
 
@@ -1475,7 +1473,7 @@ None changes a shipped contract.
     payload-cap and round-trip escalation rows are CODE and PURE/SIM-HARN. A
     signed JOIN proof, the fold-time authority gate, CLI host pinning and QR
     frame escalation are not recorded from a phone or a second physical phone.
-    The 769-test inventory is historical; the current count is 1,448 (§ top).
+    The 769-test inventory is historical; the current count is 1,458 (§ top).
 19. **The 2026-11-28 security closeout is evidence-bounded.** The §3.17 refusals
     are CODE plus PURE/SIM/HARN; no device walk or security proof is attached.
     A durable pin source is not implemented — persisted rows hold fingerprints,
@@ -1502,4 +1500,4 @@ None changes a shipped contract.
     occurs without an explicit command and confirmation. Host `stop`/`close` is
     not graceful teardown: the helper sockets stay bound until JVM exit and a
     restart on the same ports can fail to rebind, so `exit` is the stop path.
-    No post-shell count is asserted until a fresh `--rerun-tasks` XML exists.
+    The shell cases are included in the fresh `--rerun-tasks` XML.

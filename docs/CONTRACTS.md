@@ -896,8 +896,8 @@ trust and replay reasoning in [Security](SECURITY.md).
 | **Interactive shell (local)** | CODE for the installed launcher, registry, injected sinks, hidden input, redaction choke point, consent tiers and the child-process one-shot bridge (§28); PURE for the lexer/registry/theme/session/redaction seams; SIM-HARN for the piped installed-launcher and PTY smokes. No device walk is attached to the shell and no security proof is claimed. |
 | **Not verified** | A real phone-to-phone RFCOMM transfer (no second phone; bench box has no Bluetooth adapter); a Circle mesh larger than three identities; multi-hop panic forwarding on real devices; Wi-Fi Aware (feature absent on the rig phone). General multi-peer outbound phone→host Circle fan-out is test-evidenced with an injected carrier; the single-peer phone→CLI case has a narrow DEVICE row at `docs/TESTING.md` §6. No device walk is attached to the JOIN proof, the fold-time authority gate, the CLI host pin or any 2026-11-28 security-wave gate. A durable pin source is not implemented, replay state is process-local, and trust gates stay opt-in and off by default; none of these observations is a security proof. No device walk is attached to the interactive shell; a PTY smoke is SIM-HARN and is not a security observation (§28). |
 
-The last full green JUnit XML records 463 protocol + 187 core + 257 app + 117
-harness = 1,448 tests with zero failures, zero errors and zero skipped
+The last full green JUnit XML records 463 protocol + 187 core + 257 app + 551
+harness = 1,458 tests with zero failures, zero errors and zero skipped
 (`docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That result covers the four test tasks only; the full rig rerun, including `:app:assembleDebug`, `:app:assembleRelease`,
@@ -2780,7 +2780,7 @@ stock LocalSend v2.2 peer sees the same bytes it saw before the move (§2, §4).
 
 At the 2027-01-11 layer the 112 core and 212 app figures were source-inventory
 projections. The current four-module JUnit XML records 463 protocol + 187 core
-+ 257 app + 541 harness = 1,448 tests with zero failures, zero errors and zero
++ 257 app + 551 harness = 1,458 tests with zero failures, zero errors and zero
 skipped (`docs/TESTING.md` §1).
 
 CODE covers the source-level facts: the JVM-only module in the build, the ten
@@ -2827,7 +2827,7 @@ slice is a PC host: `flit-cli host` serves a bounded, opt-in folder over the
 existing Flit wire; `flit-cli list` and `flit-cli get` fetch from it. Phone
 hosting is a later slice. At this record the slice is planned and in
 implementation, not shipped: no source, route registration, test result or
-assembly for it has been integrated or verified. The 1,448-test inventory (§10)
+assembly for it has been integrated or verified. The 1,458-test inventory (§10)
 is the last recorded four-module XML and predates the slice. No `v0.3.2`
 release is assembled by it.
 
@@ -2979,8 +2979,8 @@ invoked only after both checks pass.
 
 ### 27.6 Planned test classes
 
-Seven new classes are specified; none is in the 1,448-test inventory yet, and no
-case count is asserted until a fresh JUnit XML exists after integration.
+Seven new classes are specified; their cases are in the fresh four-module XML
+recorded in §10.
 
 | Module | Class | Pins |
 | --- | --- | --- |
@@ -2996,8 +2996,8 @@ case count is asserted until a fresh JUnit XML exists after integration.
 
 Planning status only. No compile, `:protocol:test :core:test :harness:test` run,
 full rig run, assembly, device walk or release for this slice is recorded here.
-Counts stay at 463 + 187 + 257 + 541 = 1,448 (§10); the new classes add no count
-until a fresh XML after integration. No security proof is claimed. The v2.2
+Counts are read from the fresh four-module XML recorded in §10; the new classes
+are included there. No security proof is claimed. The v2.2
 wire stays byte-for-byte unchanged.
 
 ## 28. Interactive shell contract — launcher, injected sinks and boundaries

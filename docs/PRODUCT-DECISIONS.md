@@ -51,8 +51,7 @@ Local-only means the shell presents and routes to existing seams: it grants no
 new trust, turns on no prepare gate, exposes no remote part list and claims no
 device observation. Its evidence is CODE for source reachability, PURE for
 in-memory seams and SIM-HARN for piped launcher and gated PTY smokes; no DEVICE
-row is claimed. No post-shell count is asserted until a fresh four-module
-`--rerun-tasks` XML exists.
+row is claimed. The fresh four-module `--rerun-tasks` XML is recorded below.
 
 ## 4. Why each big feature exists
 
@@ -129,14 +128,13 @@ File drops push bytes through `sendFiles`; the signed announcement alone did not
 | Multi-hop mesh, bonded carriers, offline bundle | parked or not built, named above |
 | Security closeout (`v0.3.2`) | planned; gates and relay defaults landed in source; build files still declare `0.3.1`; no finished release |
 | GUI desktop | planned, not built; the earlier scope cut is superseded by [docs/roadmap/desktop-app.md](roadmap/desktop-app.md); non-profit constraints apply unchanged |
-| Interactive CLI | landed in source at W5 as a local-only `flit` shell; one-shot `flit-cli` unchanged; no device walk and no release claim; closeout counts pending fresh XML |
+| Interactive CLI | landed in source at W5 as a local-only `flit` shell; one-shot `flit-cli` unchanged; no device walk and no release claim; counts from the fresh four-module XML below |
 
 `v0.3.2` is the planned security closeout release, not a published one. Last
-recorded XML (2026-11-28): 1,448 = 463 protocol + 187 core + 257 app + 399
-harness, zero failures/errors/skipped; it predates the shell and no post-shell
-count is asserted here. A post-shell count requires a fresh four-module
-`--rerun-tasks` XML cross-checked with `check-test-xml.py`; the release assembly
-claim is unchanged from that pre-shell record. The prepare
+recorded XML (2026-11-28): 1,458 = 463 protocol + 187 core + 257 app + 551
+harness, zero failures/errors/skipped from the fresh four-module `--rerun-tasks`
+XML cross-checked with `check-test-xml.py`; it includes the shell test cases.
+The release assembly claim is unchanged. The prepare
 gate and relay defaults are opt-in or default-safe: both prepare gates stay off
 so v2.2 senders are unaffected, and `flit-cli relay` binds loopback unless a
 strong token and an explicit host are supplied. Dependency pins moved to
