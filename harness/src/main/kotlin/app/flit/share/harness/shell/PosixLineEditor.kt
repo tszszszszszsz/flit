@@ -263,8 +263,11 @@ internal class PosixLineEditor(
      * Cursor-up and erase-line are assembled only here and emitted only behind
      * a colour, interactive guard, so no ESC byte can reach a plain sink.
      */
-    private fun cursorUp(rows: Int): String = "$ESC[${rows}A"
-    private fun eraseLine(): String = ESC + "[2K"
+    /** Absolute cursor save; never a bare ESC byte on a plain sink. */
+    private val SAVE_CURSOR = ESC + "7"
+    private val RESTORE_CURSOR = ESC + "8"
+    /** Erase from the cursor to the end of the display. */
+    private val ERASE_DOWN = ESC + "[J"
 
     private fun openMenu() {
         // Keep the whole list; render a bounded scrolling window over it.
@@ -316,20 +319,17 @@ internal class PosixLineEditor(
         val count = end - start
         if (count == 0) return
         if (opening) {
+            // Commit the prompt line, save the cursor, paint strictly downward.
             io.rawOut("\r\n")
             io.rawOut(theme.render(Tone.MUTED, MENU_HEADER) + "\n")
+            if (theme.colors) io.rawOut(SAVE_CURSOR + "\r")
             for (i in start until end) io.rawOut(menuRowText(i, width) + "\n")
-        } else if (theme.colors && menuPaintedRows > 0) {
-            // Cursor sits on the prompt line; lift to the first painted row.
-            io.rawOut(cursorUp(menuPaintedRows) + "\r")
-            for (k in 0 until count) {
-                io.rawOut(eraseLine() + menuRowText(start + k, width) + "\n")
-            }
-            // Erase any leftover lines from a previously taller window.
-            for (k in count until menuPaintedRows) {
-                io.rawOut(eraseLine() + "\n")
-            }
-            if (menuPaintedRows > count) io.rawOut(cursorUp(menuPaintedRows - count) + "\r" + prompt())
+        } else if (theme.colors) {
+            // Restore to the saved anchor, clear everything painted (wrapped
+            // rows included) and re-paint the bounded window in place.
+            // Header already painted; restore after it, clear rows, repaint.
+            io.rawOut(RESTORE_CURSOR + ERASE_DOWN)
+            for (k in 0 until count) io.rawOut(menuRowText(start + k, width) + "\n")
         } else if (!opening) {
             // No ESC available on a non-colour TTY. Show the selected row on
             // the prompt line with CR overprint, so navigation stays visible.
@@ -339,6 +339,9 @@ internal class PosixLineEditor(
             menuPaintedRows = count
             shown = ""
             return
+        }
+        if (opening) {
+            // Leave the cursor on a fresh line below the painted menu.
         }
         if (!(theme.colors && menuPaintedRows > 0 && !opening && menuPaintedRows > count)) io.rawOut(prompt())
         menuPaintedRows = count
@@ -393,14 +396,10 @@ internal class PosixLineEditor(
         menuPaintedRows = 0
         menuRows = emptyList()
         menuIndex = 0
-        if (theme.interactive && painted > 0) {
+        if (theme.interactive) {
             if (theme.colors) {
-                // Lift header and painted rows, erase them, then go back to the
-                // original prompt line; syncEcho re-echoes prompt and buffer.
-                io.rawOut(cursorUp(painted + 1) + "\r")
-                repeat(painted + 1) { io.rawOut(eraseLine() + "\n") }
-                io.rawOut(eraseLine())
-                io.rawOut(cursorUp(painted + 2))
+                // Return to the saved anchor and clear everything painted.
+                io.rawOut(RESTORE_CURSOR + ERASE_DOWN)
             }
             // Non-colour has no ESC; syncEcho below overprints the prompt line.
         }
