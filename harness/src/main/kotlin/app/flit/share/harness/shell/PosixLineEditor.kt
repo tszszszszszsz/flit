@@ -24,7 +24,7 @@ internal class PosixLineEditor(
     private val registry: CommandRegistry,
     private val history: ArrayDeque<String>,
     private val theme: Theme,
-    private val maxMenuRows: Int = 20,
+    private val maxMenuRows: Int = DEFAULT_MENU_ROWS,
 ) : InteractiveLineSource {
 
     /** Reducer state persists across lines; history is oldest first. */
@@ -41,6 +41,8 @@ internal class PosixLineEditor(
     private var menuOpen: Boolean = false
     private var menuRows: List<SlashMenuRow> = emptyList()
     private var menuIndex: Int = 0
+    /** Menu rows currently painted below the header; zero when none is shown. */
+    private var menuPaintedRows: Int = 0
 
     override fun readLine(): String? {
         if (closed) return null
@@ -51,7 +53,7 @@ internal class PosixLineEditor(
 
         decoderState = DecoderState.Idle
         shown = ""
-        closeMenu(silent = true)
+        closeMenu()
 
         val input: InputStream = System.`in`
         while (!closed) {
@@ -205,7 +207,14 @@ internal class PosixLineEditor(
 
     // -- slash menu ----------------------------------------------------------
 
-    private fun menuLimit(): Int = maxMenuRows.coerceIn(0, MAX_SLASH_MENU_ROWS)
+    private fun menuLimit(): Int = maxMenuRows.coerceIn(1, MAX_SLASH_MENU_ROWS)
+
+    /**
+     * Cursor-up and erase-line are assembled only here and emitted only behind
+     * a colour, interactive guard, so no ESC byte can reach a plain sink.
+     */
+    private fun cursorUp(rows: Int): String = "$ESC[${rows}A"
+    private fun eraseLine(): String = ESC + "[2K"
 
     private fun openMenu() {
         val rows = slashMenuRows(registry.all(), limit = menuLimit())
@@ -213,34 +222,61 @@ internal class PosixLineEditor(
         menuRows = rows
         menuIndex = 0
         menuOpen = true
-        renderMenu()
+        menuPaintedRows = 0
+        paintMenu(opening = true)
     }
 
-    /** Render the bounded menu with one SELECTED row; no row text is authored here. */
-    private fun renderMenu() {
+    /** One menu line; only the selected row carries a tone in a colour theme. */
+    private fun menuRowText(index: Int, width: Int): String {
+        val row = menuRows[index]
+        val text = "  " + row.name.padEnd(width) + "  " + row.group + "  " + row.helpLine
+        val tone = if (index == menuIndex) Tone.SELECTED else Tone.PLAIN
+        return theme.render(tone, text)
+    }
+
+    /**
+     * Draw the menu once, then update it in place. The first paint writes the
+     * header and every row below the prompt. A repaint never writes the header
+     * again: in a colour TTY it lifts only the previously painted rows with
+     * cursor-up plus erase-line and rewrites them, so the cursor ends on the
+     * prompt and no second copy appears. A non-colour TTY has no ESC, so its
+     * rows stay static (the selected tone is invisible there) and only the
+     * prompt line is overprinted with CR. Neither path adds a net line, so the
+     * menu cannot fill the screen.
+     */
+    private fun paintMenu(opening: Boolean) {
         if (!theme.interactive) return
-        io.rawOut("\r\n")
-        io.out(theme.render(Tone.MUTED, MENU_HEADER))
+        val count = menuRows.size
+        if (count == 0) return
         val width = menuRows.maxOf { it.name.length }
-        for (index in menuRows.indices) {
-            val row = menuRows[index]
-            val text = "  " + row.name.padEnd(width) + "  " + row.group + "  " + row.helpLine
-            val tone = if (index == menuIndex) Tone.SELECTED else Tone.PLAIN
-            io.out(theme.render(tone, text))
+        if (opening) {
+            io.rawOut("\r\n")
+            io.rawOut(theme.render(Tone.MUTED, MENU_HEADER) + "\n")
+            for (i in 0 until count) io.rawOut(menuRowText(i, width) + "\n")
+        } else if (theme.colors && menuPaintedRows > 0) {
+            // Cursor sits on the prompt line; lift to the first painted row.
+            io.rawOut(cursorUp(menuPaintedRows) + "\r")
+            for (i in 0 until menuPaintedRows) {
+                io.rawOut(eraseLine() + menuRowText(i, width) + "\n")
+            }
+        } else {
+            // Non-colour: no cursor-up escape. Overprint the prompt line only.
+            io.rawOut("\r")
         }
         io.rawOut(prompt())
+        menuPaintedRows = count
         shown = ""
     }
 
     private fun handleMenuKey(key: Key): EditorEffect = when (key) {
         Key.Up -> {
             menuIndex = if (menuIndex <= 0) menuRows.lastIndex else menuIndex - 1
-            renderMenu()
+            paintMenu(opening = false)
             EditorEffect.None
         }
         Key.Down -> {
             menuIndex = if (menuIndex >= menuRows.lastIndex) 0 else menuIndex + 1
-            renderMenu()
+            paintMenu(opening = false)
             EditorEffect.None
         }
         Key.Enter -> {
@@ -248,40 +284,55 @@ internal class PosixLineEditor(
             // no inferred action is synthesised from the row. readLine() turns
             // this effect into one recorded line.
             val line = menuRows[menuIndex].name
-            closeMenu(silent = true)
+            closeMenu()
             EditorEffect.Submit(line)
         }
         Key.Esc, Key.Backspace -> {
-            closeMenu(silent = false)
+            closeMenu()
             EditorEffect.None
         }
         Key.CtrlC -> {
-            closeMenu(silent = true)
+            closeMenu()
             EditorEffect.Interrupt
         }
         Key.CtrlD -> {
-            closeMenu(silent = true)
+            closeMenu()
             EditorEffect.EndOfInput
         }
         is Key.Printable -> {
-            closeMenu(silent = false)
+            closeMenu()
             handleKey(key)
         }
         Key.Tab, is Key.Ignored -> EditorEffect.None
     }
 
     /** Leave the menu without touching the reducer's line. */
-    private fun closeMenu(silent: Boolean) {
-        val wasOpen = menuOpen
+    private fun closeMenu() {
+        if (!menuOpen) return
         menuOpen = false
+        val painted = menuPaintedRows
+        menuPaintedRows = 0
         menuRows = emptyList()
         menuIndex = 0
-        if (wasOpen && !silent && theme.interactive) io.rawOut("\r" + prompt())
-        if (wasOpen) shown = ""
+        if (theme.interactive && painted > 0) {
+            if (theme.colors) {
+                // Lift header and painted rows, erase them, then go back to the
+                // original prompt line; syncEcho re-echoes prompt and buffer.
+                io.rawOut(cursorUp(painted + 1) + "\r")
+                repeat(painted + 1) { io.rawOut(eraseLine() + "\n") }
+                io.rawOut(eraseLine())
+                io.rawOut(cursorUp(painted + 2))
+            }
+            // Non-colour has no ESC; syncEcho below overprints the prompt line.
+        }
+        syncEcho(force = true)
     }
 
     private companion object {
         const val SLASH = 0x2F
         const val MENU_HEADER = "flit menu:"
+        const val ESC = "\u001B"
+        /** A small dropdown, not a wall of commands. */
+        const val DEFAULT_MENU_ROWS = 8
     }
 }
