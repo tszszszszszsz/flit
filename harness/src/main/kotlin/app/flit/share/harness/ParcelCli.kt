@@ -68,8 +68,8 @@ object ParcelCli {
      * frame set to this size when any frame fails its round-trip — never a mix. */
     private const val LARGE_IMAGE_SIZE = 1024
     /** Escalations for dense frames when the JVM is under suite load. */
-    private const val LARGEST_IMAGE_SIZE = 2048
-    private val RENDER_RASTERS = intArrayOf(IMAGE_SIZE, LARGE_IMAGE_SIZE, 1536, LARGEST_IMAGE_SIZE)
+    private const val LARGEST_IMAGE_SIZE = 3072
+    private val RENDER_RASTERS = intArrayOf(IMAGE_SIZE, LARGE_IMAGE_SIZE, 1536, 2048, 2560, LARGEST_IMAGE_SIZE)
     private const val MARGIN = 2
     /** Decode hints: try hard, and look only for the QR format we wrote. */
     private val DECODE_HINTS: Map<DecodeHintType, Any> = mapOf(
@@ -206,8 +206,9 @@ object ParcelCli {
         try {
             val rendered = renderFrames(frames)
             renderSize = rendered.first
-            rendered.second.forEachIndexed { index, image ->
+            frames.forEachIndexed { index, frame ->
                 val png = staged.resolve(FRAME_FORMAT.format(index + 1))
+                val image = render(frame, renderSize)
                 val wrote = runCatching { ImageIO.write(image, "png", png.toFile()) }.getOrNull() ?: false
                 if (!wrote) throw ParcelCliFailure(EXIT_BAD_ARGS, "could not write frame ${index + 1}")
             }
@@ -363,7 +364,9 @@ object ParcelCli {
                 val image = render(frame, size)
                 if (readFrame(image) != frame) { failed = i; all = false; break }
             }
-            if (all) return size to frames.map { render(it, size) }
+            // Do not keep every frame's bitmap in memory at the chosen size;
+            // staging re-renders one frame at a time.
+            if (all) return size to emptyList()
         }
         throw ParcelCliFailure(
             EXIT_BAD_ARGS,

@@ -103,6 +103,10 @@ data class Theme(val colors: Boolean, val interactive: Boolean) {
      * tab, newline and every printable character stay byte-identical.
      * With [Tone.PLAIN] or blank text, colour-mode rendering is the identity.
      */
+    /** Scrub raw data first, then style. The only safe order for a themed sink. */
+    fun renderSafe(tone: Tone, text: String, secrets: Collection<String>): String =
+        render(tone, ShellRedact.scrub(text, secrets))
+
     fun render(tone: Tone, text: String): String {
         if (!colors) return withoutTerminalControls(text)
         if (tone == Tone.PLAIN || text.isEmpty()) return text

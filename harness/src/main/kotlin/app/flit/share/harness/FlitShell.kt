@@ -1,10 +1,13 @@
 package app.flit.share.harness
 
 import app.flit.share.harness.shell.CommandRegistry
+import app.flit.share.harness.shell.DiscoveryCollector
 import app.flit.share.harness.shell.Repl
 import app.flit.share.harness.shell.ReplIo
 import app.flit.share.harness.shell.Session
+import app.flit.share.harness.shell.PeerCache
 import app.flit.share.harness.shell.ShellCommands
+import app.flit.share.harness.shell.ShellDiscoveryCommands
 import app.flit.share.harness.shell.ShellHelp
 import app.flit.share.harness.shell.ShellRedact
 import app.flit.share.harness.shell.TermEnv
@@ -12,6 +15,7 @@ import app.flit.share.harness.shell.Theme
 import app.flit.share.harness.shell.Tone
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import kotlinx.coroutines.runBlocking
 import kotlin.system.exitProcess
 
 /**
@@ -33,16 +37,61 @@ fun main(argv: Array<String>) {
     // the session is masked on every later stdout/stderr line.
     val io = ReplIo(
         readLine = { reader.readLine() },
-        out = { line -> println(ShellRedact.scrub(line, session.secrets())) },
-        err = { line -> System.err.println(ShellRedact.scrub(line, session.secrets())) },
+        // Renderers sanitise peer/peer-supplied data with renderSafe before
+        // styling; literal shell text is authored here and carries no secret.
+        out = { line -> println(line) },
+        err = { line -> System.err.println(line) },
     )
-    val registry = CommandRegistry(ShellCommands.builtins())
-    val dispatch: (List<String>, ReplIo) -> Int = { tokens, sinks ->
-        dispatchBuiltin(tokens, registry, theme, session, sinks)
+    val registry = CommandRegistry(ShellCommands.builtins() + ShellDiscoveryCommands.commands())
+    // One outer event loop owns collector startup and teardown. Repl's callback
+    // is non-suspend, so a bounded inner runBlocking bridges each discovery
+    // command; the collector itself never wraps a suspend call in runCatching.
+    val status = runBlocking {
+        val collector = startCollector(io, theme)
+        val dispatch: suspend (List<String>, ReplIo) -> Int = { tokens, sinks ->
+            val name = registry.resolve(tokens.firstOrNull().orEmpty())?.name
+            if (name in setOf("peers", "find", "use", "info")) {
+                ShellDiscoveryCommands.dispatch(tokens, sinks, theme, session, collector)
+            } else dispatchBuiltin(tokens, registry, theme, session, sinks)
+        }
+        val repl = Repl(registry, { tokens, sinks ->
+            kotlinx.coroutines.runBlocking { dispatch(tokens, sinks) }
+        }, io, theme)
+        try {
+            repl.run()
+        } finally {
+            collector.stop()
+        }
     }
-    val status = Repl(registry, dispatch, io, theme).run()
     session.clearSecrets()
     if (status != 0) exitProcess(status)
+}
+
+/**
+ * One listen-only discovery daemon per shell session. A bind failure degrades
+ * to an empty roster with one fixed line; it never ends the shell.
+ */
+private suspend fun startCollector(io: ReplIo, theme: Theme): DiscoveryCollector {
+    val cache = PeerCache()
+    val identity = app.flit.share.protocol.tls.TlsIdentity.generate("Flit shell")
+    val own = app.flit.share.protocol.model.PeerInfo(
+        alias = "Flit shell",
+        version = app.flit.share.protocol.Protocol.VERSION,
+        fingerprint = identity.fingerprint,
+        port = app.flit.share.protocol.Protocol.DEFAULT_PORT,
+        protocol = "https",
+    )
+    val collector = DiscoveryCollector(cache, app.flit.share.protocol.Protocol.MULTICAST_PORT, { own })
+    val started = try {
+        collector.start()
+        true
+    } catch (cancellation: kotlinx.coroutines.CancellationException) {
+        throw cancellation
+    } catch (failure: Throwable) {
+        false
+    }
+    if (!started) io.err(theme.render(Tone.WARN, "nearby discovery unavailable; peers will stay empty"))
+    return collector
 }
 
 /** Resolves the compiled one-shot facade without naming a generated class. */

@@ -40,6 +40,8 @@ object ShellRedact {
     fun scrub(text: String, secrets: Collection<String>): String {
         // Bound only AFTER masking: a secret straddling an early cutoff would
         // otherwise lose its tail and leak its prefix in clear text.
+        // Colour styling is applied after scrubbing by the caller, so stripping
+        // every control byte here cannot corrupt an SGR sequence.
         val plain = text.filter { ch -> !ch.isISOControl() }
 
         // Secrets first: a registered 64-hex key must be fully masked, not
