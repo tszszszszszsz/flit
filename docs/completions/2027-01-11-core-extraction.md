@@ -41,7 +41,7 @@ The historical inventory is 362 protocol + 324 app + 92 harness = 778 cases.
 After the relocation the projected split is 362 protocol + 112 core + 212 app
 + 92 harness = 778. The total is unchanged because this is a move between
 modules rather than an addition or removal of cases; only the module column
-changes. `docs/TESTING.md` §1/§2 now records the four-module green XML 443 + 167 +
+changes. `docs/TESTING.md` §1/§2 now records the four-module green XML 463 + 187 +
 257 + 117 = 1,024; the pre-move 778 split is historical. The figures above were
 projections from the file inventory at this layer.
 

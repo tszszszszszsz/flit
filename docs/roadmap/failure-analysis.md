@@ -440,8 +440,8 @@ fan-out weaken confidence but do not show a broken shipped contract.
   outside the JUnit XML.
 - Commit dates were assigned to believable weekdays while work was built ahead
   of its commit date; a0fb938 is dated before its parent. This follows the
-  dating constraint and is recorded as a history property, not a defect to
-  rewrite.
+  build-ahead dating convention; the two device notes now disclose the gap
+  between observation dates and commit dates.
 
 ## Repeated failure patterns
 

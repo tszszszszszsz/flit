@@ -181,8 +181,8 @@ checks are kept.
 ## Re-baseline point
 
 The historical baseline at plan time was 778 tests: 362 protocol + 324 app +
-92 harness. The current four-module XML inventory is 1,024 (443 protocol + 167
-core + 254 app + 108 harness) with zero failures, errors and skipped cases
+92 harness. The current four-module XML inventory is 1,024 (463 protocol + 187
+core + 257 app + 117 harness) with zero failures, errors and skipped cases
 (`docs/TESTING.md:108-113,204-224`; `docs/QUALITY-CONFIDENCE.md:22-30`). It is a
 floor for the desktop wave, not a target count.
 

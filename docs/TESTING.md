@@ -12,8 +12,8 @@ Where several levels apply to a claim, the **weakest** one governs what may be a
 Rules applied here:
 
 - **Current inventory** (last full green test XML, 2026-11-28, read from the
-  four modules' `build/test-results/.../TEST-*.xml` files): **443 protocol +
-  167 core + 254 app + 108 harness = 1,024 tests, 0 failures, 0 errors,
+  four modules' `build/test-results/.../TEST-*.xml` files): **463 protocol +
+  187 core + 257 app + 117 harness = 1,024 tests, 0 failures, 0 errors,
   0 skipped**. The zero-skipped value is an observation with
 `FLIT_HARNESS_HOME` unset; one harness gate also depends on POSIX file
 attribute availability. This green result covers the four test tasks only. A background
@@ -833,7 +833,8 @@ remaining flows are still unperformed.
 | Phone-to-phone RFCOMM transfer | **Not verified** | No second phone; bench box has no Bluetooth adapter (`bluetoothctl list` empty). Only the toggle → `bluetooth link: listening` smoke and the pipe parity/`bt-sim` sim were run. | `docs/bluetooth-carrier.md:266-278` |
 | Three-identity Circle coordination on hardware | **On-device** | 2026-11-26 baseline walk: phone host A (`992AD6C9…`) plus CLI bots B (`2A61BF69…`) and C (`49182145…`) in one circle, 3 members, gen=0; B's message reached C, C and the phone voted on a poll with latest-per-member tally, a 25-byte file drop from B landed hash-exact on the phone with `Landed here`, and B was promoted admin then kicked C with rekey and C refused as a non-member. | `docs/completions/2026-11-26-three-node-baseline.md` |
 | Mesh beyond three identities / two physical phones | **Not verified** | The baseline has three identities — one phone and two one-shot CLI bots on one box. No second physical phone, no phone-to-phone RFCOMM and no larger mesh were on the rig; the older `docs/circle.md` limitation is superseded only for the exact three-identity case. | `docs/completions/2026-11-26-three-node-baseline.md:79-90` |
-| Outbound phone→host Circle fan-out as a device observation | **Test-evidenced only** | Behavioural fan-out tests pass with an injected carrier; the 2026-11-24 walk could not produce a clean peer-side confirmation because demo bots' CLI state and their `serve` process shared identities. The 2026-11-26 walk repeated the gap: a phone-composer event rendered in the phone feed and logged `full-log repair to 2 peer(s)` with two `refused no answer` lines, but neither one-shot CLI puller's `circle.state` showed it. | `docs/circle.md:312-319,357-361`; `docs/completions/2026-11-26-three-node-baseline.md:35-41` |
+| Outbound phone→host Circle fan-out as a device observation, one peer | **On-device (narrow)** | The 2026-11-27 partial walk records a phone-composer event reaching one CLI peer over the signed log (`docs/completions/2026-11-27-device-walk-partial.md:34`). This is the exact one-peer case, not a general multi-peer observation. |
+| General outbound phone→host Circle fan-out with a listening box node | **Test-evidenced only** | Behavioural fan-out tests pass with an injected carrier; the 2026-11-24 walk could not produce a clean peer-side confirmation because demo bots' CLI state and their `serve` process shared identities. The 2026-11-26 walk repeated the gap: a phone-composer event rendered in the phone feed and logged `full-log repair to 2 peer(s)` with two `refused no answer` lines, but neither one-shot CLI puller's `circle.state` showed it. | `docs/circle.md:312-319,357-361`; `docs/completions/2026-11-26-three-node-baseline.md:35-41` |
 | Wi-Fi Aware carrier | **Not verified (hardware absent)** | `adb shell pm has-feature android.software.wifi.aware` answered `false` on the rig phone (2026-11-21); no Aware carrier built. | `docs/transport-bluetooth.md:96-100` |
 | MIUI autostart/battery and Android 15 `dataSync` 6 h cap | **ROM/OS limit** | MIUI can still kill the process; the persisted row restores sharing on the *next* open, not autonomously. At the `dataSync` cap `onTimeout()` drops the notification to avoid a system crash while a Flit screen is open; no background guarantee after the last surface closes. | `docs/open-file-and-sharing-restore.md:198-217`, README:86-87 |
 

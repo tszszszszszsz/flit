@@ -286,8 +286,11 @@ demands them.
   event against the roster, admits `JOIN` only with the right invite and a valid
   signed proof, folds `SYNC` through the store reducers and the shared authority
   gate, and refuses departed members and wrong-circle requests.
-- **Device:** the two-node walk above. A genuine multi-member mesh needs
-  hardware that is not on this rig; it stays a listed limitation.
+- **Device (superseded in part).** The two-node walk above is historical. The
+  2026-11-26 baseline recorded three identities — one phone host and two CLI
+  bots — as DEVICE for that exact case (`docs/completions/2026-11-26-three-node-baseline.md`).
+  A mesh larger than three identities, or two physical phones, needs hardware
+  not on this rig and stays a listed limitation.
 
 ## Relationship to the rest of Flit
 

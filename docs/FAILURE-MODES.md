@@ -60,7 +60,7 @@ deleted a batch (see [milestone A](milestone-a.md#as-first-hardware-walk-caught-
 | connect refused / reset / EOF / re-prepare IO failure | throw `TransferUnreachable` | **kept** — the hunt re-enters the flush | CODE `:265-270`, `:444-455`; PURE `ResumeAndTurboTest`; SIM/HARN `RelayServerTest` |
 
 The refusal marker is `X-Flit-Refusal: declined` with status `403`
-(`protocol/.../Protocol.kt:74-75`; `ServerCore.kt:311-324`). A QR-unknown or
+(`protocol/.../Protocol.kt:104-105`; `ServerCore.kt:311-324`). A QR-unknown or
 untrusted sender is declined at prepare by the app delegate
 (`FlitEngine.kt:967-989`); a plain v2.2 peer's unmarked `403` is not a
 conclusion. See [CONTRACTS.md](CONTRACTS.md) for the route-level
@@ -70,14 +70,14 @@ shape.
 
 | Constant | Value | Where | Effect |
 | --- | --- | --- | --- |
-| `ACCEPT_TIMEOUT_MS` | 30 000 | `ProtocolClient.kt:678` | prepare may wait for a human |
-| `UPLOAD_TIMEOUT_MS` | 120 000 | `ProtocolClient.kt:679` | per-exchange body budget |
-| sender upload attempts | 3 (`while (attempt < 3)`) | `ProtocolClient.kt:402` | then `TransferUnreachable` |
-| `ServerCore.MAX_ATTEMPTS` | 3 | `ServerCore.kt:1103` | receiver token/IP claim budget (`:448-459`) |
+| `ACCEPT_TIMEOUT_MS` | 30 000 | `ProtocolClient.kt:771` | prepare may wait for a human |
+| `UPLOAD_TIMEOUT_MS` | 120 000 | `ProtocolClient.kt:772` | per-exchange body budget |
+| sender upload attempts | 3 (`while (attempt < 3)`) | `ProtocolClient.kt:476` | then `TransferUnreachable` |
+| `ServerCore.MAX_ATTEMPTS` | 3 | `ServerCore.kt:1622` | receiver token/IP claim budget (`:448-459`) |
 | hunt cadence | 2 s, 5 s, 15 s, 30 s, then 60 s | `FlitRoute.kt:49-50` | owed-fingerprint probes |
 | Circle sync backoff | 5 s base ×2ⁿ, cap 120 s; real delays 10/20/40/80/120 s | `FlitCircleSync.kt:44-54` | per-peer fan-out retry |
 | Circle delivery-worker tick | 30 000; per-sha backoff 20/40/60 s | `FlitEngine.kt:612-629`, `:603-605` | pending/failed drop retries |
-| part aging | 24 h | `ServerCore.kt:1206-1223` | stale `.part` / `.part.token` sweep |
+| part aging | 24 h | `ServerCore.kt:1835` | stale `.part` / `.part.token` sweep |
 | Circle event cap / replay window / skew / seen | 500 / 6 h / 5 min / 4096 | `FlitCircleStore.kt:72`, `CircleCore.kt:23-29` | bounded log and replay gate |
 | Pad body / view caps | `MAX_LINES` 256, `MAX_KEY_CHARS` 128, `MAX_TEXT_CHARS` 4096 | `PadCore.kt` | closed pad body gate and derived-view bound; the whole body also stays under `CircleCore.MAX_BODY_CHARS` (16 KiB) |
 | panic hops / replay / skew / seen | 3 / 6 h / 5 min / 1024 | `PanicCore.kt:18-27` | forward budget and dedup |
@@ -90,13 +90,13 @@ shape.
 | QR parcel frame caps consumed unchanged | `MAX_FRAMES` 64, `MAX_CHUNK_BYTES` 512, `MAX_AIR_GAP_PARCEL_BYTES` 131072, `MAX_AIR_GAP_PAYLOAD_BYTES` 5120 | `ParcelCodec.kt:50`, `:56`, `:53`, `:61` | 64 frames and 128 KiB are defensive wire caps; the real payload ceiling is 5120 bytes inside the 12 KiB sealed-envelope Base64 cap (about 24 frames); the app defines no second grammar |
 | JOIN proof bucket / body | `JOIN_PROOF_BUCKET_MS` 300 000 (5 min), `FLITJOIN1` tag, `{"proof"}` with a 43-char Base64URL SHA-256 | `CircleCore.kt` | a proof is admitted in the current bucket ±1; stale, future or duplicate is `join proof replay` |
 | Replay reservation retain | `REPLAY_WINDOW_MS + CLOCK_SKEW_MS` = 6 h 5 min, saturating at `Long.MAX_VALUE` | `CircleCore.kt:32-37`, `:123-147` | only expired reservations are purged; a live id is never evicted, and a saturated set returns `Full` |
-| Prepare binding caps | `MAX_PREPARE_CERT_CHARS` 8 KiB, `MAX_PREPARE_SIG_CHARS` 2 KiB | `ServerCore.kt:1311-1312` | oversized or malformed `X-Flit-Prepare-Cert` / `X-Flit-Prepare-Sig` is refused before the delegate |
+| Prepare binding caps | `MAX_PREPARE_CERT_CHARS` 8 KiB, `MAX_PREPARE_SIG_CHARS` 2 KiB | `ServerCore.kt:1618-1619` | oversized or malformed `X-Flit-Prepare-Cert` / `X-Flit-Prepare-Sig` is refused before the delegate |
 | Trust-gate input bounds | `MIN_FINGERPRINT_CHARS` 64, `MAX_FINGERPRINT_CHARS` 128, `MAX_INPUT_CHARS` 256, `CODE_CHARS` 12 | `TrustGate.kt:34-47` | hostile declared or presented strings fail closed without throwing; logs carry a 12-hex code only |
 | Announce admission caps | 1 s repeat window, `MAX_PEERS` 256, alias 64, 64-hex fingerprint; wire listener 256 fingerprints / 64 per source / 60 s TTL / 8 registers | `core/AnnounceAdmission.kt:56-223`, `UdpDiscovery.kt:220-340` | a refused announce touches no registry, route, pin or register job |
 | Relay policy | 3 wrong tokens → per-IP backoff 1 s doubling to 300 s; 1024 parked tickets; 300 s park TTL; non-loopback token >= 12 chars and ~48 bits | `RelayCore.kt:104-155`, `RelayServer.kt:78-95` | a bad token never pairs; a non-loopback bind without a strong token is refused at startup |
 | Gzip unpack ceiling | `MAX_UNPACK_BYTES` 512 MiB | `core/FlitCrush.kt:28-33`, `:86-123` | decoded bytes are counted before each write; a bomb's partial output is deleted |
 | Keyed landing name | `MAX_NAME_CHARS` 256; separators, controls, `.`/`..`, trailing dot/space and device names refused | `DropKeyCore.kt:47-101` | an unsafe announced name is refused at parse time and again at the write with `CREATE_NEW` + `NOFOLLOW_LINKS` |
-| TLS peer pin | `SendTarget.expectServerFp`, null by default | `ProtocolClient.kt:31-50`, `TlsIdentity.kt:309-322` | a declared pin on plain HTTP throws before a socket; a TLS mismatch throws before the first request byte |
+| TLS peer pin | `SendTarget.expectServerFp`, null by default | `ProtocolClient.kt:40,50`, `TlsIdentity.kt:309-322` | a declared pin on plain HTTP throws before a socket; a TLS mismatch throws before the first request byte |
 
 ---
 

@@ -78,7 +78,7 @@ than a JVM class-file stack trace (install-cli.sh:1-70).
 ## 2. `flit-cli` reference
 
 The command list below is a condensed summary of `flit-cli`; the help text
-printed by `usage()` (`Harness.kt:193-217`) and the arg parser decide. The
+printed by `usage()` (`Harness.kt:208-233`) and the arg parser decide. The
 README carries a separate user-facing summary.
 
 ```
@@ -118,7 +118,7 @@ flit-cli get  <ip[:port]|alias|code> --host-fp FP --token T --dest DIR (--id ID 
 The wire, gate, token, cap and test contract is `docs/CONTRACTS.md` §27; the
 operator-facing syntax and exit codes are §2.5 here.
 
-Value-taking flags, from `ParsedArgs.VALUE_FLAGS` (Harness.kt:91-97):
+Value-taking flags, from `ParsedArgs.VALUE_FLAGS` (Harness.kt:94-100):
 `--alias --port --dir --dest --udp-port --wait --pin --parallel --announce-to
 --bytes --sender --token --park-timeout --relay --text --circle --invite --file
 --target --option --host --host-fp --role --bag --to --cert --ttl --out --sha
@@ -137,7 +137,7 @@ and `true`, `1` or `yes` also enable it. A relative `--bag` is rooted at
 
 ### 2.1 Commands, flags and observable output
 
-**`serve`** (Harness.kt:749-847) — run a production v2.2 receiver.
+**`serve`** (Harness.kt:765-860) — run a production v2.2 receiver.
 
 - `--alias N`: advertised name; default `Flit (<USER>)` or `Flit (dev)`.
 - `--port P`: TCP/TLS listener; default 53317.
@@ -181,13 +181,13 @@ Ctrl+C runs the shutdown hook (`discovery.stop(); server.close()`) and prints
 `bye` (Harness.kt:604-607). In relay-only mode there is no shutdown hook around
 the subscribe loop; SIGINT/SIGTERM ends the process.
 
-**`discover`** (Harness.kt:613-652) — announce for `--wait S` seconds (default
+**`discover`** (Harness.kt:865-905) — announce for `--wait S` seconds (default
 8) and print every fingerprint seen. Exits 2 with `no peers found` if the roster
 stays empty. Output per peer: `peer <alias> ip=<ip>:<port> tls=<bool>
 type=<deviceType> v=<version> fp=<12>…`. The listener binds an ephemeral port
 and writes to `flit-tmp-discover/`.
 
-**`send`** (Harness.kt:654-693, 716-750) — resolve the target either as a literal
+**`send`** (Harness.kt:906-1000, 1002-1007) — resolve the target either as a literal
 IPv4 `ip[:port]` (regex `^\d{1,3}(\.\d{1,3}){3}(:\d+)?$`) or as an alias found
 by a short discovery rendezvous (`--wait S`, default 5, plus the discovery
 flags). Directories passed as file arguments are walked recursively and their
@@ -197,7 +197,7 @@ pin), `--parallel N` (default 4), `--multi` (multi-stream), `--http`. Output:
 per failure; **exit 3 if any file failed**, exit 1 if no files were found in the
 given paths.
 
-**`info`** (Harness.kt:777-790) — print the peer's `PeerInfo` JSON (announce
+**`info`** (Harness.kt:1043-1056) — print the peer's `PeerInfo` JSON (announce
 field removed) or exit 2 with `no answer from ip:port`.
 
 **`bt-sim`** (`BtSim.kt:44-136`) — both ends of an exchange in one process over
@@ -757,8 +757,8 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :app
     :app:assembleRelease :harness:installDist
 ```
 
-Projected/last-green inventory: 1,024 tests (443 protocol + 167 core + 254 app +
-108 harness) from the last recorded four-module test XML, with zero failures,
+Projected/last-green inventory: 1,024 tests (463 protocol + 187 core + 257 app +
+117 harness) from the last recorded four-module test XML, with zero failures,
 zero errors and zero skipped cases. The earlier four-module projection (362 +
 112 + 212 + 92) and the three-module split (362 + 324 + 92) are historical, both
 778; the current split adds the security-wave cases. The release assembly is green after the R8 keep-rule fix; no finished-release claim follows from it. CI runs the same task set at

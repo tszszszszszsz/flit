@@ -39,14 +39,14 @@ current line numbers.
 | Panic | `POST /api/flit/v1/panic` | `Protocol.kt:39` |
 | Circle join | `POST /api/flit/v1/circle/join` | `Protocol.kt:42` |
 | Circle sync | `POST /api/flit/v1/circle/sync` | `Protocol.kt:43` |
-| Panic cert header | `X-Flit-Panic-Cert` | `Protocol.kt:51` |
-| Circle cert header | `X-Flit-Circle-Cert` | `Protocol.kt:58` |
-| Flit client marker | `X-Flit-Client: 1` | `Protocol.kt:65-66` |
-| Flit refusal marker | `X-Flit-Refusal: declined` with status `403` | `Protocol.kt:74-75` |
-| Multi-socket marker | `X-Flit-Multi: 1` (client) / `multipart` response field | `ProtocolClient.kt:692,699-702` |
-| Resume header | `X-Flit-Resume: <contentToken>` | `ProtocolClient.kt:429`, `ServerCore.kt:491` |
-| Chunk range header | `Content-Range: bytes <start>-<last>/<total>` | `ProtocolClient.kt:567`, `ServerCore.kt:1124` |
-| Chunk base header | `X-Flit-Base: <from>` | `ProtocolClient.kt:568`, `ServerCore.kt:430` |
+| Panic cert header | `X-Flit-Panic-Cert` | `Protocol.kt:65` |
+| Circle cert header | `X-Flit-Circle-Cert` | `Protocol.kt:72` |
+| Flit client marker | `X-Flit-Client: 1` | `Protocol.kt:95-96` |
+| Flit refusal marker | `X-Flit-Refusal: declined` with status `403` | `Protocol.kt:104-105` |
+| Multi-socket marker | `X-Flit-Multi: 1` (client) / `multipart` response field | `ProtocolClient.kt:733,785` |
+| Resume header | `X-Flit-Resume: <contentToken>` | `ProtocolClient.kt:504`, `ServerCore.kt:741` |
+| Chunk range header | `Content-Range: bytes <start>-<last>/<total>` | `ProtocolClient.kt:643`, `ServerCore.kt:637` |
+| Chunk base header | `X-Flit-Base: <from>` | `ProtocolClient.kt:644`, `ServerCore.kt:666` |
 
 Two planned Flit-only download routes (`GET /api/flit/v1/download/list`,
 `GET /api/flit/v1/download/file`) and two planned headers
@@ -54,7 +54,7 @@ Two planned Flit-only download routes (`GET /api/flit/v1/download/list`,
 are not part of the shipped wire surface; this table stays as it is until the
 slice lands and is verified.
 
-### 1.1 Client-side numbers (`ProtocolClient.kt:676-702`)
+### 1.1 Client-side numbers (`ProtocolClient.kt:771-785`)
 
 | Constant | Value | Meaning |
 | --- | --- | --- |
@@ -69,33 +69,33 @@ slice lands and is verified.
 
 | Constant | Value | Source / meaning |
 | --- | --- | --- |
-| `MAX_ATTEMPTS` | `3` | Plain upload attempts per file (mirrors upstream); `ServerCore.kt:1103`. |
-| `TURBO_CHUNK_BYTES` | `8 MiB` | Receiver's `multipart` hint; `ServerCore.kt:1106`. |
-| `MAX_TURBO_STREAMS` | `6` | Receiver-side claim headroom over the sender's 4; `ServerCore.kt:1113`. |
-| `STALE_SESSION_MS` | `10_000` | A session whose last byte is older than this is replaceable; `ServerCore.kt:211`. |
-| `PartRegistry.CAP` | `8` | Kept parts; oldest (and its bytes) evicted past cap; `ServerCore.kt:167`. |
-| `PartRegistry.TTL_MS` | `6 h` | Kept part expires; `ServerCore.kt:168`. |
-| Part sidecar | `<temp>.token` | `tokenSidecar()` at `ServerCore.kt:1168`. |
-| Piece sidecar | `<temp>.pieces` | `piecesSidecar()` at `ServerCore.kt:884`. |
-| Part/piece sweep age | `24 h` | `sweepOldParts` / `sweepPieceSidecars` at `ServerCore.kt:1158,1219`. |
-| Progress emit cap | `~10 Hz` (`100_000_000 ns`) | `ServerCore.kt:585,757`. |
-| Chunk buffer | `256 KiB` | `ServerCore.kt:576,748`. |
+| `MAX_ATTEMPTS` | `3` | Plain upload attempts per file (mirrors upstream); `ServerCore.kt:1622`. |
+| `TURBO_CHUNK_BYTES` | `8 MiB` | Receiver's `multipart` hint; `ServerCore.kt:1732`. |
+| `MAX_TURBO_STREAMS` | `6` | Receiver-side claim headroom over the sender's 4; `ServerCore.kt:1739`. |
+| `STALE_SESSION_MS` | `10_000` | A session whose last byte is older than this is replaceable; `ServerCore.kt:343`. |
+| `PartRegistry.CAP` | `8` | Kept parts; oldest (and its bytes) evicted past cap; `ServerCore.kt:296`. |
+| `PartRegistry.TTL_MS` | `6 h` | Kept part expires; `ServerCore.kt:297`. |
+| Part sidecar | `<temp>.token` | `tokenSidecar()` at `ServerCore.kt:1794`. |
+| Piece sidecar | `<temp>.pieces` | `piecesSidecar()` at `ServerCore.kt:1151`. |
+| Part/piece sweep age | `24 h` | `sweepOldParts` / `sweepPieceSidecars` at `ServerCore.kt:1835,1777`. |
+| Progress emit cap | `~10 Hz` (`100_000_000 ns`) | `ServerCore.kt:843,1023`. |
+| Chunk buffer | `256 KiB` | `ServerCore.kt:786,827`. |
 
 ### 1.3 Discovery numbers (`UdpDiscovery.kt`)
 
 | Constant | Value | Source |
 | --- | --- | --- |
-| Announce interval | `3_000 ms` | `UdpDiscovery.kt:157` |
-| Start burst delay | `400 ms` | `UdpDiscovery.kt:158` |
-| Datagram receive buffer | `65507 B` | `UdpDiscovery.kt:135` |
+| Announce interval | `3_000 ms` | `UdpDiscovery.kt:208` |
+| Start burst delay | `400 ms` | `UdpDiscovery.kt:209` |
+| Datagram receive buffer | `65507 B` | `UdpDiscovery.kt:147` |
 
 ### 1.4 Relay numbers
 
 | Constant | Value | Source |
 | --- | --- | --- |
-| Hello magic | `FLITRLY1` | `RelayCore.kt:41` |
+| Hello magic | `FLITRLY1` | `RelayCore.kt:47` |
 | Max hello line | `512 B` | `RelayCore.kt:44` |
-| Max fingerprint / token | `128` chars each | `RelayCore.kt:47,50` |
+| Max fingerprint / token | `128` chars each | `RelayCore.kt:50,53` |
 | Relay CLI default port | `53318` (`DEFAULT_PORT + 1`) | `harness/.../Harness.kt:675` |
 | Relay handshake timeout | `10_000 ms` | `harness/.../RelayServer.kt:40` |
 | Relay park timeout | `300 s` default; `0` waits forever | `protocol/.../relay/RelayEndpoints.kt:81`, `protocol/.../relay/RelayServer.kt:41` |
@@ -317,7 +317,7 @@ source-compatible:
 | `onPanic(alert, ip)` | no-op | Delivered only after signature, replay, dedup and hop checks. Never acts. |
 | `onCircle(request, ip): CircleResponse` | `ok=false, reason="Circle support not enabled"` | The app owns governance and the log; the protocol layer only checks shape, size and cert binding. |
 
-`ServerConfig` (`ServerCore.kt:86-110`) is likewise additive: alias `"Flit"`,
+`ServerConfig` (`ServerCore.kt:129-183`) is likewise additive: alias `"Flit"`,
 port `53317`, host `0.0.0.0`, `tls = true`, `destDir = flit-downloads`,
 `downloadApiEnabled = false`, `resume = true`, and an optional `incomingSink`
 that streams bodies into caller-provided streams (`IncomingSink.done(ok)` must
@@ -880,9 +880,9 @@ trust and replay reasoning in [Security](SECURITY.md).
 | **Pure-test JVM** | Canonical/sign/verify for panic and Circle, forged-author rejection, replay and dedup windows, Lamport convergence, both `Content-Range` spellings, restart probe/attach, failed-chunk-then-resume, relay pairing/isolation/token, DTO and `LinkServer` parity over the in-memory duplex pipe through the real hand-HTTP + TLS stack; JOIN proof framing, bucket tolerance and refusal precedence, the `CircleAuthority.foldable` truth table, and the app receive-side fold gate. The 2026-11-28 wave adds prepare cert/signature binding (`TrustGateTest`, `ProtocolRefusalTest`, `PeerIdentityPinTest`), sender TLS peer pinning, panic hop-0 origin binding, digest-keyed JOIN single-use and replay saturation (`ReplayBoundaryTest`), role/kick/rekey authority, relay token backoff and caps, announce admission (`AnnounceAdmissionTest`, `UdpDiscoveryTest`), keyed landing names and gzip intake caps (`FlitCrushTest`). |
 | **Harness/sim** | `flit-cli relay` pairs a real 3 MB protocol send hash-exact with TLS inside the pipe; wrong token refused; unpaired subscription times out; dead dial surfaces `TransferUnreachable`. Two in-process TLS Circle nodes sync message, poll re-vote, file drop and kick/rekey; `bt-sim` runs the production client over the pipe carrier. The CLI host gate refuses unauthorised REKEY and same-batch hand-off keys and pins the signed answer with `--host-fp`. |
 | **On-device** | Panic QR-v2 pairing and one-phone↔box banner exchange; relay dial/subscribe with a 200 MiB camera shot and a 300 MiB mid-body relay kill resuming hash-exact from the exact prefix; Circle two-node join/message/leave and phone-as-host; the 2026-11-26 three-node baseline walk, which is DEVICE evidence for a 3-identity Circle (phone plus two CLI identities); file-drop landing hash-exact; QR v3 tap-to-join. |
-| **Not verified** | A real phone-to-phone RFCOMM transfer (no second phone; bench box has no Bluetooth adapter); a Circle mesh larger than three identities; multi-hop panic forwarding on real devices; Wi-Fi Aware (feature absent on the rig phone). Outbound phone→host Circle fan-out is test-evidenced with an injected carrier but was not cleanly device-confirmed. No device walk is attached to the JOIN proof, the fold-time authority gate, the CLI host pin or any 2026-11-28 security-wave gate. A durable pin source is not implemented, replay state is process-local, and trust gates stay opt-in and off by default; none of these observations is a security proof. |
+| **Not verified** | A real phone-to-phone RFCOMM transfer (no second phone; bench box has no Bluetooth adapter); a Circle mesh larger than three identities; multi-hop panic forwarding on real devices; Wi-Fi Aware (feature absent on the rig phone). General multi-peer outbound phone→host Circle fan-out is test-evidenced with an injected carrier; the single-peer phone→CLI case has a narrow DEVICE row at `docs/TESTING.md` §6. No device walk is attached to the JOIN proof, the fold-time authority gate, the CLI host pin or any 2026-11-28 security-wave gate. A durable pin source is not implemented, replay state is process-local, and trust gates stay opt-in and off by default; none of these observations is a security proof. |
 
-The last full green JUnit XML records 443 protocol + 167 core + 254 app + 108
+The last full green JUnit XML records 463 protocol + 187 core + 257 app + 117
 harness = 1,024 tests with zero failures, zero errors and zero skipped
 (`docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
@@ -2765,8 +2765,8 @@ stock LocalSend v2.2 peer sees the same bytes it saw before the move (§2, §4).
 ### 25.5 Evidence boundary
 
 At the 2027-01-11 layer the 112 core and 212 app figures were source-inventory
-projections. The current four-module JUnit XML records 443 protocol + 167 core
-+ 254 app + 108 harness = 1,024 tests with zero failures, zero errors and zero
+projections. The current four-module JUnit XML records 463 protocol + 187 core
++ 257 app + 117 harness = 1,024 tests with zero failures, zero errors and zero
 skipped (`docs/TESTING.md` §1).
 
 CODE covers the source-level facts: the JVM-only module in the build, the ten

@@ -6,6 +6,11 @@ note is phone-centred: it records phone observations together with the box
 plan in `docs/roadmap/device-walk-2026-12-31.md` was not completed: several
 flows were not exercised and are listed as not verified at the end.
 
+**Record provenance.** 2026-11-27 is the observation date. Under the project's
+build-ahead dating convention the cited source commit `716b9aa` carries the
+assigned date 2027-01-06, and this note was first committed on 2027-01-08. The
+dates are not contemporaneous; the observed values in this note are unchanged.
+
 ## Rig
 
 | Item | Observed value |

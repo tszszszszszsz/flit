@@ -5,6 +5,11 @@ and launched. This note records only what was observed on that device. It does
 not record a feature walk: no peer, circle, transfer, carrier, receipt, pad,
 courier or parcel flow was exercised.
 
+**Record provenance.** 2026-11-26 is the observation date. Under the project's
+build-ahead dating convention the cited source commit `716b9aa` carries the
+assigned date 2027-01-06, and this note was first committed on 2027-01-07. The
+dates are not contemporaneous; the observed device values above are unchanged.
+
 ## Device and build
 
 | Item | Observed value |

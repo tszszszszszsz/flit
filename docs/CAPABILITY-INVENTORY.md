@@ -434,8 +434,9 @@ Path shorthand used below:
   `CircleHarnessTest` (18) over production routes; DEVICE for **exactly** the
   three-identity 2026-11-26 baseline and a narrower 2026-11-27 partial walk.
 - **Boundary / gap**: no mesh larger than three identities and no second
-  physical phone; general outbound phone→host fan-out is test-evidenced only
-  (`QUALITY-CONFIDENCE.md` §3); replay state is process-local and the JOIN proof
+  physical phone; general multi-peer outbound fan-out is test-evidenced only,
+  while one-peer phone→CLI fan-out has a narrow DEVICE row at
+  `docs/TESTING.md` §6 (`QUALITY-CONFIDENCE.md` §3); replay state is process-local and the JOIN proof
   is single-use in-process only (waiver W-02); no remote revocation of a past
   drop. Pad events in the feed are the recorded UX inconsistency (§9).
 

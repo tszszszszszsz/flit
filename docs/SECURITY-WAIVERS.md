@@ -18,7 +18,7 @@ fingerprint exchange was not subverted. The evidence labels are those in
 of a rule or reducer, SIM-HARN is an in-process run over production endpoints,
 DEVICE is an observation on physical hardware with an attached log. The
 weakest label governing a claim is the one recorded. The last full four-module
-XML records 1,024 cases (443 protocol, 167 core, 254 app, 108 harness) with zero
+XML records 1,024 cases (463 protocol, 187 core, 257 app, 117 harness) with zero
 failures, errors and skipped cases; it predates the host-download slice, so no
 case count for that slice is asserted here. No absolute security claim is made
 for any entry.
@@ -315,10 +315,10 @@ when status is 200 and the body digest equals both the catalogue row and
 `X-Flit-Download-Sha256`, and the client passes `expectServerFp` so the TLS
 peer is pinned before any request byte (`protocol/.../ProtocolClient.kt`).
 Refusals do not echo the token, body, absolute path or full fingerprint.
-Evidence: CODE and PURE `DownloadCatalogueTest`, `DownloadRouteTest`,
-`DownloadClientTest`, `DownloadTokenTest`, `DownloadCodeTest`; SIM-HARN
-two-node fetch and refusal cases. The last green XML predates this slice, so
-no count is asserted for these tests.
+Evidence: CODE. `DownloadCatalogueTest`, `DownloadRouteTest`,
+`DownloadClientTest`, `DownloadTokenTest`, `DownloadCodeTest` and the two
+harness fetch/refusal cases are authored in source, but no fresh XML, rig run,
+assembly or DEVICE row is recorded for them here; established level CODE.
 
 **Residual risk.** Authorization is a bearer capability. Whoever holds the
 token can list and fetch from the bound folder while it is valid; the token is
