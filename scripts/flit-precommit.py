@@ -15,6 +15,7 @@ Exit 0 when every check passes; 1 otherwise.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,7 +36,7 @@ DOC_FILES = [
     ".github/workflows/rig.yml",
 ]
 
-CURRENT_COUNT = 1024
+CURRENT_COUNT = 1128
 HISTORICAL = ("778", "769", "714", "588", "302", "356", "519")
 STALE_CLAIMS = [
     "no green claim is made",
@@ -127,7 +128,8 @@ def main() -> int:
         )
 
     # 5. Count integrity: every current-tense 1,024 statement, no bare historical figure.
-    check(str(CURRENT_COUNT) in blob, "current inventory 1,024 not present in docs", failures)
+    check(str(CURRENT_COUNT) in blob or f"{CURRENT_COUNT:,}" in blob,
+          "current inventory not present in docs", failures)
     for path, text in docs.items():
         lines = text.splitlines()
         for n, line in enumerate(lines, 1):
@@ -157,6 +159,15 @@ def main() -> int:
     rig = docs.get(".github/workflows/rig.yml", "")
     check("--rerun-tasks" in rig, "rig.yml does not force fresh test tasks", failures)
     check("check-test-xml.py" in rig, "rig.yml has no XML assertion step", failures)
+
+    # 7b. The doc gate must never pass while the four-module rig is red.
+    xml_check = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/check-test-xml.py")],
+        capture_output=True, text=True,
+    )
+    check(xml_check.returncode == 0,
+          "four-module rig is red - no green claim permitted",
+          failures)
 
     # 8. Source-level invariants for the download slice.
     protocol = read("protocol/src/main/kotlin/app/flit/share/protocol/Protocol.kt")

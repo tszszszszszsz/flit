@@ -299,9 +299,14 @@ get  <ip[:port]|alias|code> --host-fp FP --token T --dest DIR (--id ID ... | --a
         val loopbackBind = runCatching { InetAddress.getByName(bindHost).isLoopbackAddress }.getOrDefault(false)
         val lan = if (loopbackBind) bindHost else localIpv4s().firstOrNull() ?: "0.0.0.0"
         println("${ts()} sharing ${shareDir.toAbsolutePath()}")
-        println("${ts()} download ${server.scheme}://$lan:${server.port}${Protocol.PATH_DOWNLOAD_LIST}")
-        println("${ts()} download token $token") // the one and only log of the secret
-        println("${ts()} fingerprint ${identity.fingerprint}")
+        // One handoff value carries the address, TLS pin and bearer token.
+        // It is printed once at startup and never again; toString() redacts it.
+        val ticket = DownloadCode(
+            host = lan, port = server.port, tls = server.scheme == "https",
+            fingerprint = identity.fingerprint, token = token,
+            alias = config.alias.takeIf { it.isNotBlank() },
+        )
+        println("${ts()} download code ${ticket.uri()}")
         Runtime.getRuntime().addShutdownHook(Thread {
             hosting.set(false)
             runCatching { discovery.stop(); server.close() }

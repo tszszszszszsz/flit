@@ -6,7 +6,8 @@
 #   ./install-cli.sh --zip F.zip    install a prebuilt distribution zip (CI artifact)
 #   ./install-cli.sh --prefix DIR   install under DIR instead of ~/.local
 #
-# Installs $prefix/lib/flit-cli and a guarded launcher at $prefix/bin/flit-cli
+# Installs $prefix/lib/flit-cli and two guarded launchers: flit-cli (one-shot)
+# and flit (interactive shell).
 # (refuses Javas older than 21 with a readable message, instead of the JVM's
 # JNI cry). No sudo. Building needs JDK 21 too.
 set -euo pipefail
@@ -58,7 +59,7 @@ chmod +x "$prefix/lib/flit-cli/bin/flit-cli"
 # The launcher: same java-quality gate at run time, in one readable line —
 # the Gradle start script's alternative is a stack trace about class file
 # versions, which is no way to greet a user.
-rm -f "$prefix/bin/flit-cli"
+rm -f "$prefix/bin/flit-cli" "$prefix/bin/flit"
 cat > "$prefix/bin/flit-cli" <<'LAUNCHER'
 #!/usr/bin/env bash
 jv="$( { command -v java >/dev/null 2>&1 && java -version 2>&1 | head -1; } | sed -nE 's/.*"([0-9]+).*/\1/p')"
@@ -70,9 +71,29 @@ exec "$(cd "$(dirname "$0")" && pwd)/../lib/flit-cli/bin/flit-cli" "$@"
 LAUNCHER
 chmod +x "$prefix/bin/flit-cli"
 
-echo "installed: $prefix/bin/flit-cli (launcher) -> $prefix/lib/flit-cli"
-if ! command -v flit-cli >/dev/null 2>&1; then
-  echo "note: $prefix/bin is not on PATH — add it to use flit-cli directly"
+# The interactive shell launcher: same Java gate, one explicit main class, and
+# a stdout TTY hint consumed by the shell's theme detection.
+cat > "$prefix/bin/flit" <<'SHELL_LAUNCHER'
+#!/usr/bin/env bash
+jv="$( { command -v java >/dev/null 2>&1 && java -version 2>&1 | head -1; } | sed -nE 's/.*"([0-9]+).*/\1/p')"
+[[ "$jv" =~ ^[0-9]+$ ]] || jv=0
+if [[ "${jv:-0}" -lt 21 ]]; then
+  echo "flit needs JDK 21 (java found: ${jv:-none}) — set JAVA_HOME or put java 21 first on PATH" >&2
+  exit 1
 fi
-echo "--- smoke: the bin answers ---"
+here="$(cd "$(dirname "$0")" && pwd)"
+if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then java_bin="$JAVA_HOME/bin/java"; else java_bin=java; fi
+if [[ -t 1 ]]; then export FLIT_TTY=1; else export FLIT_TTY=0; fi
+exec "$java_bin" -cp "$here/../lib/flit-cli/lib/*" \
+  -Dorg.slf4j.simpleLogger.defaultLogLevel=warn \
+  app.flit.share.harness.FlitShellKt "$@"
+SHELL_LAUNCHER
+chmod +x "$prefix/bin/flit"
+
+echo "installed: $prefix/bin/flit-cli (one-shot), $prefix/bin/flit (shell) -> $prefix/lib/flit-cli"
+if ! command -v flit-cli >/dev/null 2>&1; then
+  echo "note: $prefix/bin is not on PATH — add it to use flit directly"
+fi
+echo "--- smoke: the bins answer ---"
 "$prefix/bin/flit-cli" | head -2
+printf '' | "$prefix/bin/flit" | head -2
