@@ -118,7 +118,9 @@ registry. The seams are source-reachable (CODE) and pinned by in-memory tests
 caveat applies as to the rows above: these establish source reachability and
 deterministic seam behavior, not radio, peer-side confirmation or a second
 device. These classes are included in the fresh four-module `--rerun-tasks`
-XML recorded in §1.
+XML recorded in §1. A PTY smoke is recorded in `docs/TESTING.md` §4.12 with the
+PTY gate at pass: color, grouped help and a clean exit (SIM-HARN); number-key
+selection is not exercised there and remains an in-memory PURE seam only.
 
 ## 3. Medium confidence, with the specific gap
 

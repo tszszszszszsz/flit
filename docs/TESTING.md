@@ -803,11 +803,15 @@ Tier B (piped installed-launcher smoke) and Tier C (PTY driver) are smoke proced
 not classes under this root. Tier B asserts no `0x1B` byte in non-TTY output, help
 coverage for every registered name, no-arg parity and clean EOF, with the child
 environment unsetting `FLIT_HARNESS_HOME` and `FLIT_TTY`; it is SIM-HARN at most.
-Tier C uses a Python standard-library `pty` driver for color and number-key selection,
-is gated on PTY availability, and is SIM-HARN; the PTY gate state must be recorded next
-to the count so a skip is not silent. No Tier B or Tier C result is recorded here, and
-neither tier is a DEVICE observation. Case counts for the classes above are read from
-the fresh four-module XML in §2 and §3.
+Tier C uses `scripts/test-pty-smoke.py`, a Python standard-library `pty` driver, and
+is SIM-HARN. The recorded run is 2027-02-05 with a PTY available (gate: pass, not skip):
+interactive greeting carries SGR color, grouped help reaches the PTY, and `exit`
+terminates with status 0. Number-key selection is not exercised because the smoke seeds
+no peers; that path stays covered by the in-memory PURE seam tests. Tier B piped smokes
+record no `0x1B` byte in non-TTY output and clean EOF. Neither tier is a DEVICE
+observation, neither claims peer-side confirmation, and neither adds a case to the
+four-module XML. Case counts for the classes above are read from the fresh four-module
+XML in §2 and §3.
 
 ## 5. What the suites establish, by flow
 
