@@ -1,0 +1,15 @@
+* A JOIN now carries a signed proof bound to the host fingerprint, circle id,
+  invite, joining fingerprint and a five-minute clock bucket. The host
+  recomputes it before admitting the member; a pre-proof JOIN is refused with a
+  reason.
+* Rekey is officer-only under a shared fold rule used by the app, CLI and host:
+  a JOIN is never folded out of a host answer, a REKEY folds only for a current
+  owner or admin, and ordinary events fold inside their own circle. A departing
+  officer cannot hand the group key to a remaining member in the same batch.
+* The app verifies a signed event before reserving its id and deduplicates by
+  id in canonical order, keeping the batch and log caps.
+* flit-cli verifies host answers with --host-fp. The fingerprint printed by
+  serve is pinned at join, and rotated keys are adopted only from host-signed
+  REKEY events in the signed log.
+* Routes, headers, DTO fields and v2.2 status codes are unchanged. Clients that
+  still send a pre-proof JOIN are refused.

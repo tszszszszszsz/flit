@@ -25,9 +25,19 @@ feature rather than being a setting.
 
 **Planned, not built:** a desktop GUI is planned; see [the desktop app roadmap](docs/roadmap/desktop-app.md). Implementation has not started.
 
+**Planned, in implementation:** a host-side download service: a PC host serves a
+bounded, opt-in folder over Flit-only routes `GET /api/flit/v1/download/list`
+and `GET /api/flit/v1/download/file`, with `X-Flit-Download-Token` and
+`X-Flit-Download-Sha256` headers. It is default-off: `shareDir`, the gate and a
+non-blank token must all be present, and `downloadApiEnabled` stays false.
+Planned `flit-cli list/get` fetchers read from it; phone hosting is a later
+slice. No build, test run, assembly or release exists for it. Contract:
+[Contracts](docs/CONTRACTS.md) §27; CLI syntax:
+[Operations](docs/OPERATIONS.md) §2.5.
+
 **Planned release:** `v0.3.2` is planned for the security closeout wave. Build files still
 declare `0.3.1` (code 4); no `v0.3.2` release has been assembled. The last recorded four-module
-test XML shows 972 tests (443 protocol + 167 core + 254 app + 108 harness) with zero failures,
+test XML shows 1,024 tests (463 protocol + 187 core + 257 app + 117 harness) with zero failures,
 errors or skips, while the release assembly is green. No desktop app is
 part of this release.
 
@@ -156,6 +166,7 @@ Milestone status is in the [design index](docs/transport-bluetooth.md). Engineer
 - [Operations](docs/OPERATIONS.md) — CLI reference, box/phone setup, MIUI notes, logs, troubleshooting.
 - [Product decisions](docs/PRODUCT-DECISIONS.md) — non-profit constraint, surface contract revision, scope cuts, postmortems.
 - [Build roadmap](docs/roadmap/00-plan.md) — dated plan, agent waves and quality gates for the next features.
+- [Failure analysis](docs/roadmap/failure-analysis.md) — product, evidence and security gaps, including the host-side download slice.
 - Focused designs: [Circle](docs/circle.md), [Bluetooth carrier](docs/bluetooth-carrier.md), [QR-only & panic](docs/qr-only-and-panic.md), [Open file & sharing restore](docs/open-file-and-sharing-restore.md), milestones [A](docs/milestone-a.md), [C](docs/milestone-c.md), [D](docs/milestone-d.md), [E](docs/milestone-e.md), and [store listing copy](docs/play-listing.md).
 
 ## Repo layout
@@ -219,6 +230,14 @@ flit-cli parse-qr <image...>                                # decode pairing cod
 flit-cli circle <create|join|post|poll|vote|role|kick|leave|sync|file|receipt|pad>  # accountless groups
 flit-cli courier <drop|carry|receive|status|sweep>                # signed-event carry between devices
 flit-cli parcel <encode|decode>                                  # QR air-gap frames
+```
+
+Planned first host-side download slice (not in the current binary):
+
+```bash
+flit-cli host [--dir DIR] [--port P] [--host IP] [--token T] [--http] [--hidden] [--alias N]
+flit-cli list <ip[:port]|alias|code> --host-fp FP [--token T]
+flit-cli get  <ip[:port]|alias|code> --host-fp FP --token T --dest DIR (--id ID ... | --all) [--parallel N]
 ```
 
 The prepare-gate flags bind the declared fingerprint to a signed certificate digest and to the

@@ -4,7 +4,7 @@
 
 This section describes changes that have landed in source; it is not a finished
 release. Build files still declare `0.3.1` (code 4), and no `v0.3.2` artifact has
-been assembled here. The last recorded four-module test XML shows 972 tests (443
+been assembled here. The last recorded four-module test XML shows 1,024 tests (443
 protocol + 167 core + 254 app + 108 harness) with zero failures, zero errors and
 zero skipped cases; the release assembly is green after the R8 keep-rule fix.
 

@@ -42,13 +42,13 @@ After the relocation the projected split is 362 protocol + 112 core + 212 app
 + 92 harness = 778. The total is unchanged because this is a move between
 modules rather than an addition or removal of cases; only the module column
 changes. `docs/TESTING.md` §1/§2 now records the four-module green XML 443 + 167 +
-254 + 108 = 972; the pre-move 778 split is historical. The figures above were
+257 + 117 = 1,024; the pre-move 778 split is historical. The figures above were
 projections from the file inventory at this layer.
 
 The 112 core and 212 app figures remain source-level projections for this
 extraction layer. The full rig result is recorded in `docs/TESTING.md` §1/§2 and
 `docs/completions/2027-01-14-release-032.md`: the four-module XML records
-443 + 167 + 254 + 108 = 972 cases with zero failures, errors and skipped cases.
+463 + 187 + 257 + 117 = 1,024 cases with zero failures, errors and skipped cases.
 
 Evidence labels follow the weakest-level rule in `docs/TESTING.md` §1.
 

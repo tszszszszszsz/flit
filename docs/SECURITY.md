@@ -14,11 +14,11 @@
 - **Pure-test evidence** — JVM tests in `protocol/src/test`, `core/src/test`, `app/src/test`.
 - **Harness/sim evidence** — `flit-cli` and in-process endpoints over
   `Link`/`LinkProvider`, `bt-sim`, relay over loopback.
-- **On-device evidence** — the rig phone (Redmi Note 10S / API 36) and the CLI
-  box, as recorded in the focused docs. A walk is claimed only where those docs
-  record one.
+- **On-device evidence** — observation on the rig phone (M2101K7BNY, Android 17,
+  SDK 37) with attached log, UI or state from a phone-centred walk. A CLI-only
+  run stays SIM-HARN; a walk is claimed only where a completion note records one.
 
-Rig status: 443 protocol + 167 core + 254 app + 108 harness = 972 tests, 0
+Rig status: 463 protocol + 187 core + 257 app + 117 harness = 1,024 tests, 0
 failures, 0 errors, 0 skipped in the last full green test XML (2026-11-28,
 `docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip

@@ -48,6 +48,12 @@ current line numbers.
 | Chunk range header | `Content-Range: bytes <start>-<last>/<total>` | `ProtocolClient.kt:567`, `ServerCore.kt:1124` |
 | Chunk base header | `X-Flit-Base: <from>` | `ProtocolClient.kt:568`, `ServerCore.kt:430` |
 
+Two planned Flit-only download routes (`GET /api/flit/v1/download/list`,
+`GET /api/flit/v1/download/file`) and two planned headers
+(`X-Flit-Download-Token`, `X-Flit-Download-Sha256`) are specified in §27. They
+are not part of the shipped wire surface; this table stays as it is until the
+slice lands and is verified.
+
 ### 1.1 Client-side numbers (`ProtocolClient.kt:676-702`)
 
 | Constant | Value | Meaning |
@@ -861,6 +867,7 @@ A v3 tap-to-join link (`flit://add?v=3&…&circle=…&invite=…`) is handled by
 | circle | `400` / `403` / `500` / `200` | Bad shape or size / cert mismatch / delegate error / signed decision (including refusal). |
 | circle join proof | host-signed `200` | Proof refused at the route before the delegate: `join proof required`, `invalid join proof`, or `join proof replay` (§7.8). |
 | relay | `OK` / `ERR <reason>` | Paired / refused (`bad-hello`, `bad-token`, `timeout`, `partner-gone`, `cap`, `throttled`); then blind copy. `missing-token` and `weak-token` exist at bind time but a non-loopback bind refuses before listening. |
+| download/list, download/file | `200` / `400` / `403` / `404` / `413` / `500` | Success / bad token or id shape / non-LAN origin, wrong token, throttle or denied grant / feature-off or unknown id / over-cap body or listing / read or digest error (§27.4). |
 
 Full retry/keep/drop conclusions are in [Failure modes](FAILURE-MODES.md);
 trust and replay reasoning in [Security](SECURITY.md).
@@ -876,7 +883,7 @@ trust and replay reasoning in [Security](SECURITY.md).
 | **Not verified** | A real phone-to-phone RFCOMM transfer (no second phone; bench box has no Bluetooth adapter); a Circle mesh larger than three identities; multi-hop panic forwarding on real devices; Wi-Fi Aware (feature absent on the rig phone). Outbound phone→host Circle fan-out is test-evidenced with an injected carrier but was not cleanly device-confirmed. No device walk is attached to the JOIN proof, the fold-time authority gate, the CLI host pin or any 2026-11-28 security-wave gate. A durable pin source is not implemented, replay state is process-local, and trust gates stay opt-in and off by default; none of these observations is a security proof. |
 
 The last full green JUnit XML records 443 protocol + 167 core + 254 app + 108
-harness = 972 tests with zero failures, zero errors and zero skipped
+harness = 1,024 tests with zero failures, zero errors and zero skipped
 (`docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That result covers the four test tasks only; the full rig rerun, including `:app:assembleDebug`, `:app:assembleRelease`,
@@ -1608,8 +1615,11 @@ sealed-envelope Base64 cap (about 24 frames) and the codec's hard
 Show takes the immutable `List<String>` returned by
 `ParcelCodec.encodeParcel(payload, parcelId, recipientFp, recipientCert,
 signerFp, identity)`. Each string is rendered through
-`Qr.encode(text, PARCEL_FRAME_SIZE_PX)` — zxing `QRCodeWriter`, error correction
-`M`, `MARGIN = 2`, UTF-8 — and `Qr.gray` into a square bitmap; that is the same
+`Qr.encode(text, raster)` — zxing `QRCodeWriter`, error correction
+`M`, `MARGIN = 2`, UTF-8 — and `Qr.gray` into a square bitmap, where `raster` is
+the first size in `PARCEL_FRAME_RASTERS_PX = [768, 1024, 1536, 2048]` at which
+every frame round-trips; the `PARCEL_FRAME_SIZE_PX = 240` value is only the
+Compose canvas side. That is the same
 gray layout `Qr.decodeGray` and the camera path's `Qr.decodeYPlane` consume.
 Frames are drawn in codec order, advancing every `PARCEL_FRAME_INTERVAL_MS` and
 wrapping from the last frame back to index zero; next/back controls move one
@@ -1717,7 +1727,7 @@ CODE establishes the show/scan seam, the reassembly gates and the injected
 writer. PURE JVM tests (no Compose, no Robolectric, no engine start) drive
 `add`/`complete` for in-order, out-of-order, duplicate, missing, mixed-id,
 count-mismatch, over-cap and double-complete cases, plus a rendered-frame
-round-trip at `PARCEL_FRAME_SIZE_PX` through `Qr.encode`/`Qr.gray`/
+round-trip through the raster ladder via `Qr.encode`/`Qr.gray`/
 `Qr.decodeGray` and a simulated CameraX Y plane with row/pixel strides and one
 rotation step. No DEVICE evidence is claimed for this layer: capturing a real
 multi-frame sequence from a second phone's screen is the 2026-12-08 air-gap
@@ -2756,7 +2766,7 @@ stock LocalSend v2.2 peer sees the same bytes it saw before the move (§2, §4).
 
 At the 2027-01-11 layer the 112 core and 212 app figures were source-inventory
 projections. The current four-module JUnit XML records 443 protocol + 167 core
-+ 254 app + 108 harness = 972 tests with zero failures, zero errors and zero
++ 254 app + 108 harness = 1,024 tests with zero failures, zero errors and zero
 skipped (`docs/TESTING.md` §1).
 
 CODE covers the source-level facts: the JVM-only module in the build, the ten
@@ -2795,3 +2805,183 @@ and verification marker ring are process-local; prepare and receive gates are
 opt-in and off by default, and relay routing needs the explicit per-device
 `relayFor`; all evidence is CODE, PURE or in-process SIM/HARN with no device
 walk, dependency scan report or security proof.
+
+## 27. Host-side download service — planned first slice (in implementation)
+
+This section records the contract for the first host-side download slice. The
+slice is a PC host: `flit-cli host` serves a bounded, opt-in folder over the
+existing Flit wire; `flit-cli list` and `flit-cli get` fetch from it. Phone
+hosting is a later slice. At this record the slice is planned and in
+implementation, not shipped: no source, route registration, test result or
+assembly for it has been integrated or verified. The 1,024-test inventory (§10)
+is the last recorded four-module XML and predates the slice. No `v0.3.2`
+release is assembled by it.
+
+### 27.1 Wire surface (Flit-only, additive)
+
+| Contract | Planned value | Where it appears |
+| --- | --- | --- |
+| List route | `GET /api/flit/v1/download/list` (`Protocol.PATH_DOWNLOAD_LIST = "$FLIT_ROOT/download/list"`) | registered on `ProtocolServer` |
+| File route | `GET /api/flit/v1/download/file` (`Protocol.PATH_DOWNLOAD_FILE = "$FLIT_ROOT/download/file"`) | registered on `ProtocolServer` |
+| Token header | `X-Flit-Download-Token` (`Protocol.HEADER_DOWNLOAD_TOKEN`) | request |
+| Digest header | `X-Flit-Download-Sha256` (`Protocol.HEADER_DOWNLOAD_SHA256`) | 200 file response |
+| List body | `DownloadListResponse` JSON at `200`, `MIME_JSON` | `respondText` |
+| File body | `application/octet-stream` at `200` | `respondBytes` |
+
+`HttpExchange.respondBytes(status, contentType, bytes, headers)` is an additive
+method with a throwing default so existing test doubles compile unchanged.
+`KtorExchange` overrides it with `call.respondBytes`; `LinkExchange` overrides it
+through the existing single-response `writeHead` plus bytes. `413` is added to
+both `LinkServer` reason maps. One response per exchange.
+
+No v2.2 route, status, DTO field or byte changes. `downloadApiEnabled` stays
+false and keeps meaning only the v2.2 browser API capability; this slice does
+not set it true and does not implement the v2.2 `/prepare-download` or
+`/download` verbs.
+
+### 27.2 Default-off gate and tri-state grant
+
+The feature is off unless all three hold: `config.shareDir != null`,
+`config.downloadGate()` true, and a non-blank value from
+`config.downloadToken()`. If any one fails, both routes answer `404`.
+`shareDir` starts null, `downloadGate()` defaults to false and
+`downloadToken()` defaults to null.
+
+The grant decision has three outcomes:
+
+1. `DownloadGrantResult.Allow(grant)` — the delegate supplies the rows and
+   `open(id)` function.
+2. `DownloadGrantResult.Deny` — an explicit refusal; `403` before any disk work.
+3. `DownloadGrantResult.Unset` — no decision. The default catalogue derives
+   rows from `DownloadCatalogue.list/open` only when
+   `config.downloadGrantByDefault = true` (default false); otherwise `403`.
+   A throwing delegate maps to `Deny`, and a feature-off gate returns `404`
+   before the delegate is called.
+
+`DownloadGrant` carries `files: List<DownloadFile>`,
+`open: (id: String) -> InputStream?` and `omitted: Int = 0`. `DownloadFile`
+carries `id`, `fileName`, `size`, `sha256` and
+`fileType = "application/octet-stream"`; `DownloadListResponse` carries exactly
+`files` and `omitted = 0`. No expiry field is advertised in this slice:
+revocation is the host changing the token or grant on the next request. Both are additive `@Serializable` types
+under WireJson (`encodeDefaults = true`, `explicitNulls = false`).
+
+### 27.3 Token and origin rules
+
+Token rule at the route: read `X-Flit-Download-Token`; a blank value, one longer
+than 64 characters, or any character outside `[A-Za-z0-9_-]` answers `400`. The
+expected value comes from `config.downloadToken()`; a null or blank expected
+value is feature-off and answers `404`. A non-blank mismatch answers `403`
+after a constant-time `MessageDigest.isEqual` comparison on UTF-8 bytes. Refusals never echo the token, a file body, an absolute path or
+a full fingerprint.
+
+Abuse bound: a bounded per-origin failure map records one wrong token per
+origin; ten wrong tokens within 60 s answer `403` from that origin. The map is
+capped at 4096 entries and pruned.
+
+Token minting in `:core`: `DownloadToken.mint()` returns 22 characters from 16
+random bytes in unpadded base64url; `DownloadToken.valid` applies the alphabet, length and
+`RelayCore.isStrongToken` strongness rule; `DownloadToken.same(a, b)` is constant-time and false when
+either side is blank.
+
+Origin rule for the share code: `DownloadCode` encodes
+`flit://get?h=..&p=..&s=1&f=..&t=..&a=..`. `DownloadCode.parse` refuses off-LAN
+hosts by reusing the `isLanAddress` semantics from `Qr.kt`, plus bad ports, a
+wrong fingerprint shape and an invalid token. There is no host, cloud or
+account field. The route also applies a LAN-only origin gate by default:
+an origin that is not a literal loopback/private IP answers `403` unless
+`config.downloadViaRelay = true`. The bounded per-origin counter remains the
+abuse bound. Token
+entry is manual in slice 1; QR changes are skipped unless adding `QrAdd.dl`
+keeps v1/v2/v3 fixtures byte-identical.
+
+Carriers and pinning: `ProtocolClient.downloadList` and `downloadFile` refuse
+a target without TLS and a non-blank `expectServerFp`; the pin is checked by
+`http.exchange` before any request byte. A bearer token is never sent to an
+unpinned peer, and no plain-HTTP download code is accepted by the CLI. The CLI
+reuses `resolveTarget()` for alias/IP parsing and `expectServerFp` for pinning.
+
+### 27.4 Bounded caps
+
+| Cap | Value | Applies to |
+| --- | --- | --- |
+| `DownloadCatalogue.MAX_FILES` | 20 | listing stops at 20; the rest count as omitted |
+| `DownloadCatalogue.MAX_FILE_BYTES` | `256L * 1024 * 1024` (256 MiB) | per-file body; an over-cap row answers `413` |
+| `DownloadCatalogue.MAX_NAME_CHARS` | 255 | single-component file name |
+| `DownloadCatalogue.MAX_LIST_BYTES` | `64 * 1024` (64 KiB) | list response body |
+| Token header | 64 chars | longer answers `400` |
+| File id query | 128 chars | blank or longer answers `400` |
+| Wrong-token counter | 10 per 60 s | per origin, then `403` |
+| Failure map | 4096 entries | pruned |
+| `DownloadToken.CHARS` | 22 | minted token length |
+
+`DownloadCatalogue.confined(root, rawName)` refuses blank names, `..`, absolute
+paths, `/` or `\` separators, control characters and over-long names; it
+resolves and normalizes the path, requires
+`startsWith(root.toAbsolutePath().normalize())`, requires a regular file with
+`NOFOLLOW_LINKS`, and refuses a symlink in any parent component.
+`idFor(relative)` is the first 32 hex characters of SHA-256 of the normalized
+relative path string. `list(root)` sorts by id, skips dotfiles, `.part`,
+`.part.token`, `.pieces`, symlinks, unopenable and over-cap rows, counts
+`omitted` and stops at 20. `open(root, id)` finds the row from `list(root)` by
+id, re-confines it and opens with `NOFOLLOW_LINKS`.
+
+Statuses for the two routes are limited to `200`/`400`/`403`/`404`/`413`/`500`;
+the pipe carrier cannot name `401`/`406`/`429`. A file request reads bytes under
+the bounded cap, checks the digest against the row `sha256`, emits
+`X-Flit-Download-Sha256`, calls `onDownloadServed`, and closes the stream. Any
+exception answers `500`.
+
+### 27.5 Planned CLI surface and exit codes
+
+Command lines in source, not yet in a rebuilt binary:
+
+```
+flit-cli host [--dir DIR] [--port P] [--host IP] [--token T] [--http] [--hidden] [--alias N]
+flit-cli list <ip[:port]|alias|code> --host-fp FP [--token T]
+flit-cli get  <ip[:port]|alias|code> --host-fp FP --token T --dest DIR (--id ID ... | --all) [--parallel N]
+```
+
+A pin is mandatory: a bearer token is never sent to an unpinned peer, and a
+plain-HTTP download target is refused. `--http` remains a host-side bind
+option only.
+
+`host` starts `ProtocolServer` with `shareDir = --dir` (default `flit-share`),
+`downloadGate = { true }`, `downloadToken = { token }`, mints a token when
+`--token` is absent, prints the token and a LAN URL at startup, and joins the
+existing shutdown hook. `list` prints `id size sha256 fileName` rows. `get`
+writes each selected id into `--dest` under a single-component name derived
+from the server `fileName` (separators, `..` and symlinks refused,
+`CREATE_NEW`), verifies the sha through `ProtocolClient.downloadFile`, prints
+`rx <name> <bytes>`, and exits `3` on mismatch or partial failure. Bad
+arguments exit `2`, following the consolidated scheme in
+`docs/OPERATIONS.md` §2.2. The three commands and their flags are added to
+`Harness.kt` dispatch, `ParsedArgs.VALUE_FLAGS` and `usage()`; no token is echoed
+in an error line.
+
+`downloadFile` returns true only on status `200` when the body sha256 equals
+both the row `sha256` and the response `X-Flit-Download-Sha256`; `onBytes` is
+invoked only after both checks pass.
+
+### 27.6 Planned test classes
+
+Seven new classes are specified; none is in the 1,024-test inventory yet, and no
+case count is asserted until a fresh JUnit XML exists after integration.
+
+| Module | Class | Pins |
+| --- | --- | --- |
+| `protocol/` | `DownloadCatalogueTest` | confinement, traversal, symlink, caps, stable ids, omitted count |
+| `protocol/` | `DownloadRouteTest` | gate-off `404`, missing/bad token `400`/`403`, backoff, list shape, file bytes and sha header, unknown id `404`, over-cap `413`, revoked token `403`, pipe parity via the `ProtocolServer.serve(link)` pattern |
+| `protocol/` | `DownloadClientTest` | list decode and null on refusal, file sha match/mismatch, `expectServerFp` pin before any request byte |
+| `core/` | `DownloadTokenTest` | mint length, alphabet, uniqueness, valid refusals, constant-time equality |
+| `core/` | `DownloadCodeTest` | roundtrip, off-LAN, tamper, malformed |
+| `harness/` | `DownloadCliTest` | flag parsing, token validation, refusal exit codes, help contains the three commands, no token echoed in errors |
+| `harness/` | `DownloadHarnessTest` | two in-process nodes over `PipePair` and real TLS on port 0: list then hash-exact fetch, wrong token refused, symlink row absent, gate-off `404`, pin mismatch refused |
+
+### 27.7 Evidence boundary
+
+Planning status only. No compile, `:protocol:test :core:test :harness:test` run,
+full rig run, assembly, device walk or release for this slice is recorded here.
+Counts stay at 463 + 187 + 257 + 117 = 1,024 (§10); the new classes add no count
+until a fresh XML after integration. No security proof is claimed. The v2.2
+wire stays byte-for-byte unchanged.

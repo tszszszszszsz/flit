@@ -1,15 +1,18 @@
 # Current state
 
-Remote `master` is `0c6d562`. This state record and the failure analysis are
+Remote `master` is `efa24dc`, the last pushed commit before this wave. This state record and the failure analysis are
 new additions to the tree. The latest tag is `v0.3.1`; source still declares
 `0.3.1` with code `4`, and `v0.3.2` is planned in the docs but not tagged or
 released.
 
 The full rig is green: 443 protocol, 167 core, 254 app and 108 harness tests,
-972 total, with zero failures, errors and skipped cases. The zero-skipped value is an observation with
+1,024 total, with zero failures, errors and skipped cases. The zero-skipped value is an observation with
 `FLIT_HARNESS_HOME` unset; one harness gate also depends on POSIX file
 attribute availability. Debug APK, release APK,
-CLI install tree and CLI zip all build successfully.
+CLI install tree and CLI zip all build successfully. That result is the last
+recorded four-module XML and predates the planned host-side download slice; no
+rig run, assembly or artifact exists for the slice at this record. Earlier
+totals (778 and below) are historical.
 
 ## Shipped capability
 
@@ -24,8 +27,9 @@ The security wave landed prepare certificate and signature binding, sender-side
 TLS peer pins, panic origin signatures, shared Circle authority, digest-keyed
 JOIN proof single-use, expiry-aware replay retention, register admission gates,
 relay policy, UDP announce admission, keyed-drop landing confinement, intake
-caps and dependency upgrades. Final source review found no P0 or P1 remaining
-in those audited areas.
+caps and dependency upgrades. The 2027-01-12/13/14 source review found no P0 or P1 in the areas it
+covered; the closeout stays open pending the device walk and the durable-state
+decision.
 
 ## Evidence boundary
 
@@ -37,14 +41,27 @@ pad search, poll and vote. The phone currently installed holds an earlier
 
 No security proof is claimed. Trust gates remain opt-in and off by default for
 v2.2 compatibility. Pin and replay state are process-local; there is no durable
-pin store or durable replay ledger. No desktop GUI exists.
+pin store or durable replay ledger. No desktop GUI exists. No compile, test,
+assembly or device evidence exists for the planned host-side download slice.
 
 ## Known gaps under analysis
 
-A general host-side download service is not available. The app can serve an
-active sharing session, but there is no stable PC- or phone-hosted download
-surface that lets another device fetch files without an accompanying send flow.
-The existing download API is disabled by default and is not a product feature.
+A host-side download service is in its first implementation slice (PC host),
+planned and in progress, not shipped. The slice specifies two Flit-only GET
+routes (`/api/flit/v1/download/list`, `/api/flit/v1/download/file`), the headers
+`X-Flit-Download-Token` and `X-Flit-Download-Sha256`, a default-off gate and a
+'bounded catalogue. `downloadApiEnabled` stays false and keeps meaning only the
+v2.2 browser API capability. The two routes, the protocol client methods, the
+`host`/`list`/`get` CLI commands and their test classes are in source; no fresh
+XML, assembly or device result exists for them at this record. Phone hosting
+is a later slice. Contract: `docs/CONTRACTS.md` §27; CLI syntax and exit codes:
+`docs/OPERATIONS.md` §2.5; planned test classes: `docs/TESTING.md` §4.11.
+
+The earlier state is historical: the app could serve an active sharing session,
+but no stable PC- or phone-hosted download surface let another device fetch
+files without an accompanying send flow, and the existing download API was
+disabled by default and was not a product feature. No shipped build yet carries
+a download surface.
 
 Other open items are recorded in `docs/QUALITY-CONFIDENCE.md` and
 `docs/roadmap/security-hardening.md`: durable trust anchors, restart-safe replay
@@ -58,8 +75,8 @@ remains the Linux companion.
 
 ## Next sequence
 
-1. Analyse failures with layered review waves, including the missing host-side
-   download service.
+1. Finish and verify the first host-side download slice against
+   `docs/CONTRACTS.md` §27; it is in implementation, not shipped.
 2. Decide which failures are product gaps, which are evidence gaps and which are
    deliberate scope boundaries.
 3. Implement only changes with bounded surface and clear tests.

@@ -32,7 +32,7 @@ arrive.
 | 3 | Trust gates remain off by default and out-of-band provisioning is unproven | Security | High | Blocks security closeout, not v2.2 compatibility |
 | 4 | No durable pin source and no restart-safe replay store | Architecture / Security | High | Blocks closeout completeness and long-lived desktop trust |
 | 5 | No hostile-input campaign, advisory scan step or dated disposition report | Security / Evidence | High | Supply-chain and adversarial evidence incomplete |
-| 6 | General host-side download service absent | Product | High | Files cannot be fetched without an accompanying send flow |
+| 6 | Host-side download service: first slice in implementation (planned) | Product | High | No shipped build fetches files without a send flow; the PC-host slice is specified and not yet integrated |
 | 7 | CLI/app state convergence and extraction remain incomplete | Architecture | High | Blocks desktop parity and shared UI |
 | 8 | `ui-common` and `:desktop` modules and their packaging tasks do not exist | Architecture / Packaging | High | Blocks desktop build |
 | 9 | Pad event shown as unsupported in the Circle feed | UX | Medium | Surface inconsistency |
@@ -83,14 +83,20 @@ report.
   repeatable scan of the resolved runtime set and no dated report with
   upgrade-or-waiver dispositions.
 
-## Missing host-side download service
+## Host-side download service — first slice in implementation
 
-`downloadApiEnabled` is an advertised boolean with no route, client or
-consumer. It feeds `PeerInfo.download`; no `PATH_DOWNLOAD`, handler branch,
-binder registration or `ProtocolClient` fetch method exists. Neither the app
-nor `flit-cli serve` enables it in production. App intake is send-only: share
+Status: first slice in implementation, planned and in progress; not shipped and
+not verified. The pre-slice state below is historical. The current contract is
+`docs/CONTRACTS.md` §27, with CLI syntax in `docs/OPERATIONS.md` §2.5 and
+planned test classes in `docs/TESTING.md` §4.11.
+
+`downloadApiEnabled` was an advertised boolean with no route, client or
+consumer. It fed `PeerInfo.download`; no `PATH_DOWNLOAD`, handler branch,
+binder registration or `ProtocolClient` fetch method existed. Neither the app
+nor `flit-cli serve` enabled it in production. App intake was send-only: share
 intents stage files for a peer, and received-file cards open files already
-pushed by a send flow. A fetch without a send flow does not exist.
+pushed by a send flow. A fetch without a send flow did not exist. That
+description is historical; no shipped build yet carries a download surface.
 
 Three options were analysed:
 
@@ -110,13 +116,18 @@ Three options were analysed:
    pairing, Known devices and `TrustGate`, but needs the shared route work from
    option 1, a short-lived token, brute-force bounds and a two-phone walk.
 
-The phased decision is option 2 first, then option 1 after product need is
-confirmed, then option 3 after device evidence and a surface-contract review.
-Option 2 closes the stated failure with the smallest bounded surface: harness
-and docs only, no new Flit wire route and no app release. A phone-browser walk
-on the rig LAN would supply the first DEVICE observation.
+Historical plan (superseded): the phased decision was option 2 first, then
+option 1 after product need was confirmed, then option 3 after device evidence
+and a surface-contract review. Option 2 was expected to close the stated
+failure with harness and docs only, no new Flit wire route and no app release;
+a phone-browser walk on the rig LAN would have supplied the first DEVICE
+observation. That order is superseded. The current slice takes option 1's
+Flit-only route family for a PC host, with no browser page and no phone host.
 
-### Phone surface design (option 3, prepared but not started)
+### Phone surface design (option 3, parked; historical plan)
+
+Status: parked, not part of the current slice. This record is kept for the
+later phone-host slice; none of it is implemented or verified.
 
 The phone would gain a `downloadServe` toggle in Options beside the existing
 trusted-senders switch, with a SAF tree under `downloadServeTree`. The Start
@@ -143,10 +154,19 @@ The work depends on the protocol routes from option 1. The gate, ledger fields
 and UI copy can be built and pinned on the JVM while those routes are separate.
 No DEVICE evidence backs any of it yet.
 
-### Download service security controls
+### Download service security controls (option-level, historical)
+
+The bounds in this section describe the earlier option designs and are
+historical. `docs/CONTRACTS.md` §27 governs the current slice; where the two
+differ, §27 wins. In particular the slice caps at 20 files, 256 MiB per file, a
+64 KiB list and 255-character names, uses a 22-character minted token with a
+64-character header cap, and bounds wrong tokens at 10 per 60 s per origin in a
+map capped at 4096 entries. The earlier suggestion to register the routes
+behind `downloadApiEnabled` is superseded: that flag stays false and names only
+the v2.2 browser capability.
 
 Adding a download route creates a new read surface unless every route is
-gated. Two issues are critical and were not in the phased plan:
+gated. Two issues were critical in the option analysis:
 
 - **Path traversal.** `sanitizeRelative` bounds inbound upload names, but a
   GET-by-name takes a fresh attacker-controlled value, and `LinkServer` URL
@@ -184,13 +204,24 @@ High-severity controls follow the same pattern:
   register alias gate before echoing any alias, and logs the trust code instead
   of raw input.
 
-Everything stays opt-in: route registration behind `downloadApiEnabled`, the
-advertised capability only when explicitly enabled, loopback default for the
-CLI page with a strong token off-loopback, QR/PIN access only after pairing,
-no download-over-relay by default, and no capability that bypasses the
-certificate-signature binding.
+The option designs kept everything opt-in: route registration behind
+`downloadApiEnabled`, the advertised capability only when explicitly enabled,
+loopback default for the CLI page with a strong token off-loopback, QR/PIN
+access only after pairing, no download-over-relay by default, and no capability
+that bypasses the certificate-signature binding. Of these, only the rule that
+`downloadApiEnabled` stays false is carried into the slice; the CLI page, QR/PIN
+access and relay statements belong to the superseded options and are not part
+of it.
 
-### CLI host design and test plan
+### CLI host design and test plan (earlier option, superseded)
+
+The figures in this record are historical and superseded by
+`docs/CONTRACTS.md` §27. The six-digit PIN, five-wrong-attempt/30 s backoff,
+128 manifest entries, 16 sessions, 10-minute idle TTL, 1 GiB and 2 GiB budgets
+and `--qr-out` belong to the earlier option plan. The slice mints a
+22-character token, uses a 10-per-60 s per-origin counter, caps at 20 files and
+256 MiB per file, and has no QR output. Exit codes (2 bad arguments, 3 mismatch
+or partial failure) carry over.
 
 The CLI host would add `flit-cli host`, `list` and `get` commands, reusing the
 `serve` identity home, TLS toggle, announce policy, Circle seeding and relay
@@ -198,8 +229,8 @@ subscription. `--dir` names the served folder and defaults to `flit-share`;
 `shareDir` starts null in `ServerConfig`, so download routes stay 404 until a
 folder is set. `list` fetches a manifest and `get` performs one fetch per
 chosen file into `--dest`, verifying each sha before promoting a temp file.
-Exit codes stay in the existing scheme: 2 for bad PIN, code or argument, 3 for
-sha mismatch or partial failure.
+Exit codes stayed in the existing scheme: 2 for a bad argument, 3 for a sha
+mismatch or partial failure.
 
 The host mints a six-digit PIN when none is supplied, compares it in constant
 time, and backs off after five wrong attempts per origin in 30 s. `--qr-out`
@@ -214,25 +245,52 @@ sessions with a 10-minute idle TTL, 1 GiB per file and 2 GiB per batch, and the
 existing 8 MiB control-body cap. Manifest and fetch share the same confinement
 helper, so symlinks and escaping paths are refused in both.
 
-The route family is settled for the smallest version: keep
-`downloadApiEnabled` and the advertised `PeerInfo.download` bit false, because
-that bit names LocalSend's browser-facing `/prepare-download` and `/download`
-verbs, and a LocalSend peer would call endpoints Flit does not implement. The
-Flit surface would go under `/api/flit/v1` with its own process-local gate
-supplier, so the v2.2 wire stays byte-for-byte unchanged and no LocalSend peer
-is invited to a missing route. Two additive routes would cover listing and file
-fetch; they would ride the same `ServerCore`, so TCP/TLS, Bluetooth pipe and
-relay carriers would share one implementation. No such route exists in the tree
-today; the gap is recorded in `docs/STATUS.md`. A separate decision would be needed to implement the v2.2
-download verbs for LocalSend interoperability.
+The route family stays at the smallest version: `downloadApiEnabled` and the
+advertised `PeerInfo.download` bit remain false, because that bit names
+LocalSend's browser-facing `/prepare-download` and `/download` verbs, and a
+LocalSend peer would call endpoints Flit does not implement. The Flit surface
+goes under `/api/flit/v1` with its own gate supplier, so the v2.2 wire stays
+byte-for-byte unchanged and no LocalSend peer is invited to a missing route.
+Two additive GET routes cover listing and file fetch and ride the same
+`ServerCore`, so TCP/TLS and the pipe carrier share one implementation. No such
+route exists in a shipped build; the in-progress slice is recorded in
+`docs/STATUS.md` and specified in `docs/CONTRACTS.md` §27. A separate decision
+would be needed to implement the v2.2 download verbs for LocalSend
+interoperability.
 
-The test plan starts with pure seams in `core` (PIN gate, listing derivation,
-path guard, budget accounting, inventory merge from receive/courier/QR
+The earlier test plan started with pure seams in `core` (PIN gate, listing
+derivation, path guard, budget accounting, inventory merge from receive/courier/QR
 sources), then protocol refusals and v2.2 byte parity, then app and harness
 adapters, then SIM-HARN runs over real TLS and pipe carriers, and finally a
-device walk. `DownloadRouteDoorTest` is SIM-HARN even though it lives in
-`protocol/`, because it drives production binders. Counts must come from a
-fresh forced XML; stale XML can report green against an older class layout.
+device walk. `DownloadRouteDoorTest` was the earlier name; the slice names
+`DownloadCatalogueTest`, `DownloadRouteTest`, `DownloadClientTest`,
+`DownloadTokenTest`, `DownloadCodeTest`, `DownloadCliTest` and
+`DownloadHarnessTest` (`docs/TESTING.md` §4.11). No device walk is scheduled in
+the slice. Counts must come from a fresh forced XML; stale XML can report green
+against an older class layout. The 1,024 inventory is the last recorded XML and
+predates the slice; no new case count is claimed here.
+
+### First slice — current contract and residual gaps
+
+The slice is in implementation against `docs/CONTRACTS.md` §27. Its surface:
+
+| Item | Slice contract |
+| --- | --- |
+| Routes | `GET /api/flit/v1/download/list`, `GET /api/flit/v1/download/file`; Flit-only; v2.2 unchanged |
+| Headers | `X-Flit-Download-Token`, `X-Flit-Download-Sha256` |
+| Gate | off unless `shareDir != null`, `downloadGate()` true and a non-blank token; `downloadApiEnabled` stays false |
+| Grant | delegate non-null grant; null plus a share dir gives the default catalogue grant; null with no share dir gives `404` |
+| Token | 22-char minted value; 64-char header cap, `[A-Za-z0-9_-]`, constant-time compare; 10 wrong per 60 s per origin gives `403`, map capped at 4096 entries |
+| Origin | `DownloadCode.parse` refuses off-LAN hosts via `isLanAddress`; no server-side origin allow-list added |
+| Caps | 20 files, 256 MiB per file, 64 KiB list, 255-char name, 128-char id |
+| CLI | `host`, `list`, `get`; 2 for bad arguments, 3 for sha mismatch or partial failure |
+| Statuses | 200/400/403/404/413/500 only; the pipe carrier cannot name 401/406/429 |
+
+Residual gaps at this record: no integrated build, no fresh test XML, no rig
+run, no assembly, no device observation, no release and no security proof. The
+per-origin counter and a token minted at startup are process-local; a restart
+without `--token` is expected to produce a different token, which must be
+checked after integration. These are boundaries to verify, not resolved items.
 
 ## Architecture failure chain
 
@@ -266,7 +324,7 @@ and `Store` ports, then remove `Context` from the circle path, then shrink
 `FlitEngine`. `ui-common` and `:desktop` have no source or build target yet;
 their token extraction can be prepared but not adopted into a screen until
 Gate 0 closes. The download catalogue seam is independent of this chain and
-can proceed without changing the default-off wire flag.
+is proceeding without changing the default-off wire flag.
 
 ## LocalSend baseline comparison
 
@@ -281,11 +339,13 @@ additions that leave the v2.2 wire unchanged. They are not failures.
 
 Two true failures come out of the comparison:
 
-- **General host-side download availability is absent.** The capability flag
-  exists in DTOs but no route, client or product surface reads it. The v2.2
-  download verbs were explicitly left out by the route decision recorded above,
-  so the product gap is a missing surface, not a missing boundary decision. Interop coverage missed it because the
-  tests exercise the DTO field, not a flow.
+- **General host-side download availability is absent in shipped builds.** The
+  capability flag exists in DTOs but no shipped route, client or product surface
+  reads it. The v2.2 download verbs were explicitly left out by the route
+  decision recorded above, so the product gap is a missing surface, not a
+  missing boundary decision. Interop coverage missed it because the tests
+  exercise the DTO field, not a flow. A first Flit-only PC-host slice is in
+  implementation; it adds no v2.2 verb and no interop row.
 - **Pad events render as unsupported in the Circle feed.** The pad sheet shows
   the line, so the event is not lost; the feed path routes it to the unknown
   card. This is a Flit surface defect, not a LocalSend parity issue.
@@ -369,9 +429,9 @@ fan-out weaken confidence but do not show a broken shipped contract.
   is built.
 - The release APK carries dependency license files but no project GPL text and
   no NOTICE entry; the CLI notices contain many "no license text in jar" rows.
-- Store metadata is stale: `metadata/app.flit.share.yml:9` says `License: MIT`
-  against a GPL project, its allowed signing-key digest and version do not
-  match the current build, and changelogs stop below code 4 in both `metadata/en-US/changelogs/` and
+- Store metadata was stale at the earlier audit: the licence field said MIT
+  against a GPL project, and the signing digest and version did not match.
+  Those fields were corrected and changelogs now cover codes 2 through 4, and changelogs stop below code 4 in both `metadata/en-US/changelogs/` and
   `fastlane/metadata/android/en-US/changelogs/`.
 - The local APK verifies against the intended release key, but that check is
   not recorded in the release docs, and CI has no signing secret.
@@ -425,15 +485,18 @@ These are process failures, not one-off code defects. They recur across waves.
 - **Advertised flag treated as delivery.** `downloadApiEnabled` is the clearest
   instance: a DTO field was treated as the capability, and interop covered the
   field rather than a user-visible flow. Every advertised flag needs a mapped
-  product flow or a recorded out-of-scope decision.
+  product flow or a recorded out-of-scope decision. The slice keeps the flag
+  false and maps the download flow to Flit-only routes, with the v2.2 download
+  verbs recorded as out of scope; that mapping is specified, not yet verified.
 
 ## Deliberate boundaries
 
 The following are recorded boundaries, not defects to fix in this pass:
 two-phone RFCOMM, a mesh larger than three identities, Wi-Fi Aware, MIUI
 background survival, non-Linux desktop bundles, a structured CLI contract,
-webcam QR capture, BLE and CameraX in the first desktop scope, and the absence
-of an absolute security claim.
+webcam QR capture, BLE and CameraX in the first desktop scope, the v2.2
+download verbs and phone hosting in this slice, and the absence of an absolute
+security claim.
 
 No item in this document closes a gap by itself. A gap is closed only by the
 source change, test result or observation named for it.

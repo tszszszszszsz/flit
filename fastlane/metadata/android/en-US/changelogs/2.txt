@@ -1,0 +1,12 @@
+* Bluetooth fallback: when there is no Wi-Fi network between the phones,
+  discovery and the roster keep working. Transfers use Bluetooth only after
+  Transfer over Bluetooth is enabled in Options (off by default). Permission and
+  radio prompts are the system's own, asked once per device.
+* Send later: a second share to a waiting peer joins the same batch; a flush
+  interrupted when that peer leaves keeps its row and retries when the peer
+  returns; completed batches release their storage grants.
+* A start-time sweep reclaims disk from staged copies left by an earlier
+  process, while keeping copies the send-later queue still references.
+* Same v2.2 wire protocol over Bluetooth. A kept resume prefix is bound to the
+  requester's address on the carrier in use, so switching carriers restarts the
+  transfer from zero.

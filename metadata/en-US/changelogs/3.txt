@@ -1,0 +1,18 @@
+* Circle pad: each Circle can keep one shared, line-oriented text pad in the
+  signed event log. Lines are put, deleted and read on the phone or with
+  flit-cli circle pad put|del|show; the view is rebuilt from the log on every
+  fold.
+* Signed delivery receipts for delivered drops, with the same author tally in
+  the app and the CLI, carried on the existing Circle event path.
+* Per-drop content keys wrapped to member certificates. A member who leaves can
+  no longer unwrap later drops; earlier drops keep their bytes.
+* QR air-gap parcels: a small payload can be encoded into PNG frames and decoded
+  from a camera feed with no network between the devices.
+* Courier carry: signed events for an offline member can travel through a
+  second device via an explicit peer-to-peer handoff. Parcels expire on their
+  own 24 h TTL.
+* Fingerprint fallback labels use a derived short code, pad search runs on the
+  pad card, and the shipped BLE duty cycle is checked at start-up as an
+  observation only.
+* Wire protocol stays at v2.2, with the same routes, headers, DTO fields and
+  status codes for existing peers.

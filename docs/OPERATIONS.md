@@ -6,8 +6,8 @@
 The historical full-suite count was **778 tests**: 362 protocol + 324 app + 92
 harness in the three-module layout, and the same total in the first four-module
 projection of 362 protocol + 112 core + 212 app + 92 harness. After the security
-closeout wave the last recorded four-module test XML is **972 tests**, split as
-443 protocol + 167 core + 254 app + 108 harness, with zero failures, zero errors
+closeout wave the last recorded four-module test XML is **1,024 tests**, split as
+463 protocol + 187 core + 257 app + 117 harness, with zero failures, zero errors
 and zero skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That XML is the current inventory and the projected split
@@ -17,7 +17,9 @@ no finished-release claim follows from it. Earlier counts (76,
 earlier layers. The full inventory is in [TESTING.md](TESTING.md).
 The v0.2.0 baseline was `72225f8` (Open-file crash + sharing restore), preceded
 by `2034fa6` (Circle file delivery + quality pass); later layers are recorded
-under `docs/completions/`.
+under `docs/completions/`. The planned host-side download slice has no fresh
+XML, assembly or integration run at this record and does not change this
+inventory; its syntax and exit codes are specified in §2.5.
 
 ## 1. Rig at a glance
 
@@ -104,6 +106,17 @@ parcel <encode|decode> -- render a file as numbered QR PNGs or fold the PNGs bac
 ```
 
 The `courier` surface is detailed in §2.4 and `parcel` in §11.
+
+First host-side download slice, in source but not yet in a rebuilt binary:
+
+```
+flit-cli host [--dir DIR] [--port P] [--host IP] [--token T] [--http] [--hidden] [--alias N]
+flit-cli list <ip[:port]|alias|code> --host-fp FP [--token T]
+flit-cli get  <ip[:port]|alias|code> --host-fp FP --token T --dest DIR (--id ID ... | --all) [--parallel N]
+```
+
+The wire, gate, token, cap and test contract is `docs/CONTRACTS.md` §27; the
+operator-facing syntax and exit codes are §2.5 here.
 
 Value-taking flags, from `ParsedArgs.VALUE_FLAGS` (Harness.kt:91-97):
 `--alias --port --dir --dest --udp-port --wait --pin --parallel --announce-to
@@ -353,6 +366,9 @@ what can be counted are in §10.2.
    not printed in the no-argument help line. §2.1 is the reference for them.
    The `relay` help line does include the new `--host IP`, whose default is
    loopback.
+5. The README lists `host`, `list` and `get` in a separate planned block, not in
+   its canonical command list. They are specified in §2.5 and are not yet
+   reachable from the binary or its help text.
 
 ### 2.4 Courier command reference
 
@@ -437,6 +453,46 @@ unreadable `--bag` (no state change), and `EXIT_OPEN_REFUSED = 3` when a parcel
 fails `open` (row `refused`, file moved to `courier-rejected/`). Otherwise the
 consolidated codes in §2.2 apply and a normal run exits 0.
 
+### 2.5 Host-side download commands — planned first slice
+
+These three commands are in source, including `usage()` and
+`ParsedArgs.VALUE_FLAGS`, but no rebuilt binary or rig run has exercised them. The wire,
+grant, token, cap and test contract is `docs/CONTRACTS.md` §27. No operator
+result below has been observed in a build or a rig run.
+
+```
+flit-cli host [--dir DIR] [--port P] [--host IP] [--token T] [--http] [--hidden] [--alias N]
+flit-cli list <ip[:port]|alias|code> --host-fp FP [--token T]
+flit-cli get  <ip[:port]|alias|code> --host-fp FP --token T --dest DIR (--id ID ... | --all) [--parallel N]
+```
+
+- `host`: `--dir` sets the served root, default `flit-share`; `shareDir` starts
+  null in `ServerConfig`, and both download routes answer `404` until a folder,
+  the gate and a non-blank token are all present. `--token` sets the expected
+  value; when absent, `DownloadToken.mint()` supplies one. Startup prints the
+  token and a LAN URL and joins the existing shutdown hook.
+- `list`: prints one `id size sha256 fileName` row per served file. A refusal
+  prints no token, absolute path or full fingerprint.
+- `get`: takes ids from the list output and writes each into `--dest` under a
+  single-component name derived from the server `fileName` (separators, `..`
+  and symlinks refused, `CREATE_NEW`). Each body is verified against the row
+  sha256 and the `X-Flit-Download-Sha256` response header before bytes are
+  delivered; the planned output line is `rx <name> <bytes>`.
+- `--host-fp FP` supplies `expectServerFp` and is mandatory: a bearer token is
+  never sent to an unpinned peer. A plain-HTTP download target is refused;
+  `--http` is a host-side bind option only. `--parallel N` bounds concurrent
+  fetches in `get`.
+- Exit codes as specified for the slice: **2** for bad arguments, **3** on a sha
+  mismatch or a partial failure in `get` (the existing scheme in §2.2). No exit
+  code has been observed for these commands because no build exists at this
+  record.
+
+Verification required after integration: the three commands appear in
+`usage()`, their flags are in `VALUE_FLAGS`, both routes are reachable, the
+printed token matches the accepted token, the printed URL is on-LAN, a wrong
+token is refused with the specified status, and the exit codes above hold in a
+fresh rig run.
+
 ## 3. Box setup
 
 1. `source env.sh` (or export a Java 21 `JAVA_HOME` yourself). Confirm
@@ -466,7 +522,7 @@ consolidated codes in §2.2 apply and a normal run exits 0.
 
 ### 4.1 Device facts on this rig
 
-The hardware walk device is a Redmi Note 10S on API 36
+The hardware walk device is an M2101K7BNY on Android 17 / SDK 37
 (bluetooth-carrier.md:192). Install a fresh build with
 `adb install -r <release-apk>`; the rig's release key is stable across rebuilds
 so updates land in place. One earlier debug-signed build needed a single
@@ -701,7 +757,7 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :app
     :app:assembleRelease :harness:installDist
 ```
 
-Projected/last-green inventory: 972 tests (443 protocol + 167 core + 254 app +
+Projected/last-green inventory: 1,024 tests (443 protocol + 167 core + 254 app +
 108 harness) from the last recorded four-module test XML, with zero failures,
 zero errors and zero skipped cases. The earlier four-module projection (362 +
 112 + 212 + 92) and the three-module split (362 + 324 + 92) are historical, both
