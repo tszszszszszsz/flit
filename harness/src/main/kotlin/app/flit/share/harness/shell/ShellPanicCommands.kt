@@ -54,6 +54,11 @@ object ShellPanicCommands {
 
     private val PIN = Regex("[0-9A-Fa-f]{64}")
     private val SPACE = Regex("\\s+")
+    private val SGR_REMNANT = Regex("""\[[0-9;?]*[A-Za-z]""")
+    private val VERSION_CLAIM = Regex(
+        """\b(?:version|ver|v)[-_\s]*\d+(?:\.\d+){1,3}\b|(?<![\d.])\d+\.\d+\.\d+(?!\d)""",
+        RegexOption.IGNORE_CASE,
+    )
     private val VALUE_FLAGS = setOf("--text", "--host-fp", "--fp", "--origin", "--note", "--hops", "--known")
     private val BOOL_FLAGS = setOf("--yes", "--forward")
 
@@ -104,8 +109,10 @@ object ShellPanicCommands {
                 append(if (ch.isISOControl()) ' ' else ch)
             }
         }.let { SPACE.replace(it.trim(), " ") }
-        val masked = PIN.replace(collapsed, "<redacted>")
-        return masked.take(PanicCore.MAX_TEXT_CHARS).trim().ifBlank { fallback }
+        val masked = PIN.replace(collapsed, ShellRedact.MASK)
+        val noVersion = VERSION_CLAIM.replace(masked, ShellRedact.MASK)
+        val safe = if (SGR_REMNANT.containsMatchIn(noVersion)) ShellRedact.MASK else noVersion
+        return safe.take(PanicCore.MAX_TEXT_CHARS).trim().ifBlank { fallback }
     }
 
     /** Fixed result copy. 200 is accepted and quietly deduplicated, never a delivery claim. */

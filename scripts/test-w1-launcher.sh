@@ -95,6 +95,18 @@ else
   bad 'flit launcher guards on JAVA_HOME presence'
 fi
 
+# 5b. Both launchers probe the same binary they execute, not PATH java.
+if grep -Fq '"$java_bin" -version' "$flit_cli" && grep -Fq '"$java_bin" -version' "$flit_sh"; then
+  ok 'both launchers probe the selected java binary'
+else
+  bad 'both launchers probe the selected java binary'
+fi
+if grep -Fq 'flit_java_major' "$installer" && grep -Fq '"$bin" -version' "$installer"; then
+  ok 'installer gate probes the JAVA_HOME-selected binary'
+else
+  bad 'installer gate probes the JAVA_HOME-selected binary'
+fi
+
 # 6. Neither launcher carries a secret literal.
 # Catches key blocks, secret-like assignments, sk-* tokens and long hex blobs;
 # FLIT_TTY=, java_bin= and the slf4j level flag are intentionally not matches.

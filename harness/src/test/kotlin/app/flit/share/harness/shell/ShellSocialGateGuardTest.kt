@@ -72,12 +72,12 @@ class ShellSocialGateGuardTest {
     fun `tier assignment matches the settled W4 decision`() {
         val exchange = setOf(
             "circle create", "circle join", "circle post", "circle poll", "circle vote",
-            "circle file", "circle pad", "circle sync", "courier receive", "pair",
+            "circle file", "circle pad", "circle sync", "circle receipt", "courier receive", "pair",
             "qr scan",
         )
         val localWrite = setOf("courier drop", "courier carry", "parcel encode", "parcel decode")
         val read = setOf(
-            "circle receipt", "courier status", "gates", "qr", "qr show",
+            "courier status", "gates", "qr", "qr show",
             "relay", "relay setup", "relay status", "panic", "panic banner",
         )
         val privileged = setOf("circle role", "trust", "qr add")
@@ -109,7 +109,7 @@ class ShellSocialGateGuardTest {
     @Test
     fun `read and local write need no confirmation and consume no answer`() {
         listOf(
-            "circle receipt", "courier drop", "courier carry", "parcel encode", "parcel decode",
+            "courier drop", "courier carry", "parcel encode", "parcel decode",
             "gates", "relay setup",
         ).forEach { name ->
                 val sinks = Sinks(listOf("y"))
@@ -121,14 +121,16 @@ class ShellSocialGateGuardTest {
 
     @Test
     fun `exchange off tty requires a typed yes`() {
-        val without = Sinks()
-        assertEquals(2, ShellSocialGateGuard.consent("circle post", without.io(), PLAIN, false, SECRETS))
-        assertTrue(without.joined().contains("--yes"))
-        assertEquals(0, without.reads)
+        listOf("circle post", "circle receipt").forEach { name ->
+            val without = Sinks()
+            assertEquals(2, ShellSocialGateGuard.consent(name, without.io(), PLAIN, false, SECRETS))
+            assertTrue(without.joined().contains("--yes"))
+            assertEquals(0, without.reads)
 
-        val with = Sinks()
-        assertEquals(0, ShellSocialGateGuard.consent("circle post", with.io(), PLAIN, true, SECRETS))
-        assertEquals(emptyList<String>(), with.all())
+            val with = Sinks()
+            assertEquals(0, ShellSocialGateGuard.consent(name, with.io(), PLAIN, true, SECRETS))
+            assertEquals(emptyList<String>(), with.all())
+        }
     }
 
     @Test

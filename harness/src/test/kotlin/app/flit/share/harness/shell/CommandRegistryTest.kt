@@ -28,10 +28,10 @@ class CommandRegistryTest {
     )
 
     @Test
-    fun builtinsAreExactlyTheSevenRegisteredNames() {
+    fun builtinsAreExactlyTheEightRegisteredNames() {
         val specs = ShellCommands.builtins()
         assertEquals(
-            listOf("help", "exit", "clear", "set", "history", "complete", "status"),
+            listOf("help", "exit", "clear", "set", "history", "complete", "forget", "status"),
             specs.map { it.name },
         )
         assertTrue(specs.all { it.group == "Builtins" })
@@ -140,7 +140,7 @@ class CommandRegistryTest {
     fun completionsCoverEveryNameAndAliasSortedAndCaseInsensitive() {
         val registry = CommandRegistry(ShellCommands.builtins())
         assertEquals(
-            listOf("?", "clear", "complete", "config", "exit", "h", "help",
+            listOf("?", "clear", "complete", "config", "exit", "forget", "h", "help",
                 "history", "jobs", "q", "quit", "set", "status"),
             registry.completions(""),
         )

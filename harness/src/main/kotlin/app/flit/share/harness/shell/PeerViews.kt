@@ -29,6 +29,7 @@ object PeerViews {
 
     /** A run of 64 or more hex digits is a pin; it must never reach a display field. */
     private val LONG_HEX = Regex("""[0-9a-fA-F]{64,}""")
+    private val SGR_REMNANT = Regex("""\[[0-9;?]*[A-Za-z]""")
 
     /**
      * A version claim smuggled into announced text. The dotted form is guarded by
@@ -161,6 +162,8 @@ object PeerViews {
         val plain = text.filter { !it.isISOControl() }.trim()
         if (plain.isEmpty()) return UNKNOWN
         if (LONG_HEX.containsMatchIn(plain) || VERSION_CLAIM.containsMatchIn(plain)) return UNKNOWN
+        // A control-stripped SGR sequence can leave a `[31m` remnant.
+        if (SGR_REMNANT.containsMatchIn(plain)) return UNKNOWN
         // Rejecting every query/path separator also removes `?t=`, `&t=`, `#t=`
         // and `;t=` token fields, including encoded or oddly-cased variants.
         if (plain.contains("://") || plain.contains('/') || plain.contains('\\') ||

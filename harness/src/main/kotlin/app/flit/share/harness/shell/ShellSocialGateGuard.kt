@@ -55,15 +55,16 @@ object ShellSocialGateGuard {
      * (notably `circle rekey`) resolves to a tier.
      */
     private val TIERS: Map<String, Tier> = linkedMapOf(
-        // Circle. Governance and peer-facing verbs need confirmation; reading a
-        // receipt does not. There is no rekey verb.
+        // Circle. Governance and peer-facing verbs need confirmation. Publishing
+        // a receipt posts a signed event, so it is EXCHANGE, not READ. There is
+        // no rekey verb.
         "circle create" to Tier.EXCHANGE,
         "circle join" to Tier.EXCHANGE,
         "circle post" to Tier.EXCHANGE,
         "circle poll" to Tier.EXCHANGE,
         "circle vote" to Tier.EXCHANGE,
         "circle file" to Tier.EXCHANGE,
-        "circle receipt" to Tier.READ,
+        "circle receipt" to Tier.EXCHANGE,
         "circle pad" to Tier.EXCHANGE,
         "circle role" to Tier.PRIVILEGED,
         "circle kick" to Tier.DESTRUCTIVE,

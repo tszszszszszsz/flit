@@ -30,9 +30,19 @@ done
 # for the installed bin). The repo pins its JDK in env.sh; honor it when the
 # ambient java won't do.
 if [[ -f "$repo/env.sh" ]]; then source "$repo/env.sh"; fi
-jmajor="$( { command -v java >/dev/null 2>&1 && java -version 2>&1 | head -1; } \
-  | sed -nE 's/.*"([0-9]+).*/\1/p' || true )"
-if [[ "${jmajor:-0}" -lt 21 ]]; then
+# Probe the binary that actually runs. Gradle and the installed launchers honor
+# JAVA_HOME, so a PATH-only probe can pass on java 21 and then run java 11.
+flit_java_bin() {
+  if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then printf '%s' "$JAVA_HOME/bin/java"; else printf 'java'; fi
+}
+flit_java_major() {
+  local bin; bin="$(flit_java_bin)"
+  { command -v "$bin" >/dev/null 2>&1 && "$bin" -version 2>&1 | head -1; } \
+    | sed -nE 's/.*"([0-9]+).*/\1/p' || true
+}
+jmajor="$(flit_java_major)"
+[[ "$jmajor" =~ ^[0-9]+$ ]] || jmajor=0
+if [[ "$jmajor" -lt 21 ]]; then
   echo "flit-cli is a JDK 21 program (java found: ${jmajor:-none}) — source env.sh first, or set JAVA_HOME" >&2
   exit 1
 fi
@@ -62,8 +72,10 @@ chmod +x "$prefix/lib/flit-cli/bin/flit-cli"
 rm -f "$prefix/bin/flit-cli" "$prefix/bin/flit"
 cat > "$prefix/bin/flit-cli" <<'LAUNCHER'
 #!/usr/bin/env bash
-jv="$( { command -v java >/dev/null 2>&1 && java -version 2>&1 | head -1; } | sed -nE 's/.*"([0-9]+).*/\1/p')"
-if [[ "${jv:-0}" -lt 21 ]]; then
+if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then java_bin="$JAVA_HOME/bin/java"; else java_bin=java; fi
+jv="$( { command -v "$java_bin" >/dev/null 2>&1 && "$java_bin" -version 2>&1 | head -1; } | sed -nE 's/.*"([0-9]+).*/\1/p')"
+[[ "$jv" =~ ^[0-9]+$ ]] || jv=0
+if [[ "$jv" -lt 21 ]]; then
   echo "flit-cli needs JDK 21 (java found: ${jv:-none}) — set JAVA_HOME or put java 21 first on PATH" >&2
   exit 1
 fi
@@ -75,14 +87,14 @@ chmod +x "$prefix/bin/flit-cli"
 # a stdout TTY hint consumed by the shell's theme detection.
 cat > "$prefix/bin/flit" <<'SHELL_LAUNCHER'
 #!/usr/bin/env bash
-jv="$( { command -v java >/dev/null 2>&1 && java -version 2>&1 | head -1; } | sed -nE 's/.*"([0-9]+).*/\1/p')"
+if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then java_bin="$JAVA_HOME/bin/java"; else java_bin=java; fi
+jv="$( { command -v "$java_bin" >/dev/null 2>&1 && "$java_bin" -version 2>&1 | head -1; } | sed -nE 's/.*"([0-9]+).*/\1/p')"
 [[ "$jv" =~ ^[0-9]+$ ]] || jv=0
-if [[ "${jv:-0}" -lt 21 ]]; then
+if [[ "$jv" -lt 21 ]]; then
   echo "flit needs JDK 21 (java found: ${jv:-none}) — set JAVA_HOME or put java 21 first on PATH" >&2
   exit 1
 fi
 here="$(cd "$(dirname "$0")" && pwd)"
-if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then java_bin="$JAVA_HOME/bin/java"; else java_bin=java; fi
 if [[ -t 1 ]]; then export FLIT_TTY=1; else export FLIT_TTY=0; fi
 exec "$java_bin" -cp "$here/../lib/flit-cli/lib/*" \
   -Dorg.slf4j.simpleLogger.defaultLogLevel=warn \

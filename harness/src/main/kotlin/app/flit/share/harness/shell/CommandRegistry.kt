@@ -104,13 +104,19 @@ object ShellCommands {
             name = "history",
             group = "Builtins",
             helpLine = "show recent commands",
-            detail = "Print the commands entered this session. Secret inputs are not recorded.",
+            detail = "Print the command names entered this session, newest last. Arguments and secret inputs are not recorded.",
         ),
         CommandSpec(
             name = "complete",
             group = "Builtins",
             helpLine = "list command names and aliases",
             detail = "List names and aliases starting with the given prefix. The prompt uses the same candidates.",
+        ),
+        CommandSpec(
+            name = "forget",
+            group = "Builtins",
+            helpLine = "clear session secrets",
+            detail = "Forget every secret learned in this session. No peer is removed, no file is changed and no gate is altered.",
         ),
         CommandSpec(
             name = "status",

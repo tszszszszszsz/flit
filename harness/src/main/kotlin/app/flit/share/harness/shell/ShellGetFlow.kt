@@ -68,6 +68,9 @@ object ShellGetFlow {
     /** Uppercase token-shaped run with digits/separators (e.g. a canary secret). */
     private val BEARER_SHAPE = Regex("""[A-Z][A-Z0-9_-]{7,}""")
 
+    /** A control-stripped SGR sequence can leave a `[31m` remnant; refuse it. */
+    private val SGR_REMNANT = Regex("""\[[0-9;?]*[A-Za-z]""")
+
     /** Version claims are masked before any name reaches a sink. */
     private val VERSION_CLAIM = Regex(
         """\b(?:version|ver|v)[-_\s]*\d+(?:\.\d+){1,3}\b|(?<![\d.])\d+\.\d+\.\d+(?!\d)""",
@@ -103,8 +106,8 @@ object ShellGetFlow {
         io: ReplIo,
         theme: Theme,
         session: Session,
-        fetchList: (target: String, token: String, pin: String?) -> DownloadListResponse?,
-        fetchFile: (target: String, token: String, pin: String?, file: DownloadFile) -> Boolean,
+        fetchList: suspend (target: String, token: String, pin: String?) -> DownloadListResponse?,
+        fetchFile: suspend (target: String, token: String, pin: String?, file: DownloadFile) -> Boolean,
     ): Int {
         val command = tokens.firstOrNull()?.let(::canonical) ?: return refuse(io, theme, UNKNOWN)
         return when (command) {
@@ -121,7 +124,7 @@ object ShellGetFlow {
         io: ReplIo,
         theme: Theme,
         session: Session,
-        fetchList: (target: String, token: String, pin: String?) -> DownloadListResponse?,
+        fetchList: suspend (target: String, token: String, pin: String?) -> DownloadListResponse?,
     ): Int {
         val parsed = parse(tokens) ?: return refuse(io, theme, BAD_ARGS)
         val target = targetOf(parsed, session) ?: return refuse(io, theme, NO_TARGET)
@@ -182,7 +185,7 @@ object ShellGetFlow {
         io: ReplIo,
         theme: Theme,
         session: Session,
-        fetchFile: (target: String, token: String, pin: String?, file: DownloadFile) -> Boolean,
+        fetchFile: suspend (target: String, token: String, pin: String?, file: DownloadFile) -> Boolean,
     ): Int {
         val parsed = parse(tokens) ?: return refuse(io, theme, BAD_ARGS)
         // A get works from the confirmed snapshot alone: the injected fetch edge
@@ -505,6 +508,7 @@ object ShellGetFlow {
         val noUri = TICKET_URI.replace(plain) { ShellRedact.MASK }
         val noBearer = BEARER_SHAPE.replace(noUri) { ShellRedact.MASK }
         val noVersion = VERSION_CLAIM.replace(noBearer) { ShellRedact.MASK }
+        if (SGR_REMNANT.containsMatchIn(noVersion)) return ShellRedact.MASK
         return ShellRedact.scrub(noVersion, extraSecrets).take(MAX_PEER_NAME_CHARS)
     }
 
