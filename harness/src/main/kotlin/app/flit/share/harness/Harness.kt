@@ -981,9 +981,13 @@ private fun relay(args: ParsedArgs) {
 
 /** ip[:port] directly, or a short discovery rendez-vous by alias. */
 internal suspend fun resolveTarget(targetArg: String, args: ParsedArgs, identity: TlsIdentity, alias: String): SendTarget {
+    // --host-fp is the sender-side TLS anchor. It travels on SendTarget and is
+    // checked before the first request byte (mirrors DownloadCli.resolvePinned);
+    // null keeps the legacy unauthenticated-TLS behavior unchanged.
+    val expectServerFp = normalized(args.opt("--host-fp"))
     if (targetArg.matches(Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?$"))) {
         val (host, port) = splitHostPort(targetArg)
-        return SendTarget(host, port, !args.has("--http"))
+        return SendTarget(host, port, !args.has("--http"), expectServerFp = expectServerFp)
     }
 
     val delegate = ConsoleDelegate(destDir = Path.of("flit-tmp-discover"))
@@ -1012,7 +1016,7 @@ internal suspend fun resolveTarget(targetArg: String, args: ParsedArgs, identity
         .firstOrNull { it.second.alias.equals(targetArg, ignoreCase = true) }
         ?: throw IllegalStateException("no device named '$targetArg' found (peers seen: ${delegate.seen.size})")
     val peer = found.second
-    return SendTarget(found.first, peer.port, peer.protocol == "https")
+    return SendTarget(found.first, peer.port, peer.protocol == "https", expectServerFp = expectServerFp)
 }
 
 private fun splitHostPort(s: String): Pair<String, Int> {

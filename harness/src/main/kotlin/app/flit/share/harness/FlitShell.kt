@@ -8,8 +8,12 @@ import app.flit.share.harness.shell.Session
 import app.flit.share.harness.shell.PeerCache
 import app.flit.share.harness.shell.ShellCommands
 import app.flit.share.harness.shell.ShellDiscoveryCommands
+import app.flit.share.harness.shell.ShellGetFlow
+import app.flit.share.harness.shell.ShellSendFlow
 import app.flit.share.harness.shell.ShellHelp
 import app.flit.share.harness.shell.ShellRedact
+import app.flit.share.protocol.client.ProtocolClient
+import app.flit.share.protocol.client.SendTarget
 import app.flit.share.harness.shell.TermEnv
 import app.flit.share.harness.shell.Theme
 import app.flit.share.harness.shell.Tone
@@ -37,12 +41,22 @@ fun main(argv: Array<String>) {
     // the session is masked on every later stdout/stderr line.
     val io = ReplIo(
         readLine = { reader.readLine() },
+        // Hidden input: JDK Console.readPassword disables terminal echo when a
+        // real console exists. No fallback to readLine, which would echo.
+        readSecret = { prompt ->
+            System.console()?.readPassword("%s: ", prompt)?.let { chars ->
+                chars.copyOf()
+            }
+        },
         // Renderers sanitise peer/peer-supplied data with renderSafe before
         // styling; literal shell text is authored here and carries no secret.
         out = { line -> println(line) },
         err = { line -> System.err.println(line) },
     )
-    val registry = CommandRegistry(ShellCommands.builtins() + ShellDiscoveryCommands.commands())
+    val registry = CommandRegistry(
+        ShellCommands.builtins() + ShellDiscoveryCommands.commands() +
+            ShellGetFlow.commands() + ShellSendFlow.commands(),
+    )
     // One outer event loop owns collector startup and teardown. Repl's callback
     // is non-suspend, so a bounded inner runBlocking bridges each discovery
     // command; the collector itself never wraps a suspend call in runCatching.
@@ -50,9 +64,20 @@ fun main(argv: Array<String>) {
         val collector = startCollector(io, theme)
         val dispatch: suspend (List<String>, ReplIo) -> Int = { tokens, sinks ->
             val name = registry.resolve(tokens.firstOrNull().orEmpty())?.name
-            if (name in setOf("peers", "find", "use", "info")) {
-                ShellDiscoveryCommands.dispatch(tokens, sinks, theme, session, collector)
-            } else dispatchBuiltin(tokens, registry, theme, session, sinks)
+            when (name) {
+                "peers", "find", "use", "info" ->
+                    ShellDiscoveryCommands.dispatch(tokens, sinks, theme, session, collector)
+                "list", "get" -> ShellGetFlow.dispatch(
+                    tokens, sinks, theme, session,
+                    fetchList = { target, token, pin -> kotlinx.coroutines.runBlocking { fetchList(target, token, pin) } },
+                    fetchFile = { target, token, pin, file -> kotlinx.coroutines.runBlocking { fetchFile(target, token, pin, file) } },
+                )
+                "send", "serve" -> ShellSendFlow.dispatch(
+                    tokens, sinks, theme, session,
+                    send = { target, files, offer, pin -> oneShotSend(target, files, offer, pin, sinks) },
+                )
+                else -> dispatchBuiltin(tokens, registry, theme, session, sinks)
+            }
         }
         val repl = Repl(registry, { tokens, sinks ->
             kotlinx.coroutines.runBlocking { dispatch(tokens, sinks) }
@@ -92,6 +117,104 @@ private suspend fun startCollector(io: ReplIo, theme: Theme): DiscoveryCollector
     }
     if (!started) io.err(theme.render(Tone.WARN, "nearby discovery unavailable; peers will stay empty"))
     return collector
+}
+
+/** Minimal host[:port] parse for shell-supplied targets. */
+private fun parseEndpoint(raw: String): Pair<String, Int>? {
+    val value = raw.trim()
+    if (value.isEmpty() || value.length > 256 || value.any { it.isISOControl() }) return null
+    val host = value.substringBeforeLast(':')
+    val portText = value.substringAfterLast(':')
+    if (host.isEmpty() || portText.isEmpty() || portText.length > 5 ||
+        !portText.all { it in '0'..'9' }
+    ) return null
+    val port = portText.toIntOrNull() ?: return null
+    return if (port in 1..65535) host to port else null
+}
+
+/** Live catalogue read over the existing production client, pinned by session state. */
+private suspend fun fetchList(
+    target: String, token: String, pin: String?,
+): app.flit.share.protocol.model.DownloadListResponse? {
+    val parsed = parseEndpoint(target) ?: return null
+    val identity = app.flit.share.protocol.tls.TlsIdentity.generate("Flit shell")
+    return ProtocolClient(identity).use { client ->
+        client.downloadList(SendTarget(parsed.first, parsed.second, true, expectServerFp = pin), token)
+    }
+}
+
+/** Live single-file fetch; the client verifies both advertised digests. */
+private suspend fun fetchFile(
+    target: String,
+    token: String,
+    pin: String?,
+    file: app.flit.share.protocol.model.DownloadFile,
+): Boolean {
+    val parsed = parseEndpoint(target) ?: return false
+    val identity = app.flit.share.protocol.tls.TlsIdentity.generate("Flit shell")
+    val dest = java.nio.file.Path.of("flit-downloads").also { java.nio.file.Files.createDirectories(it) }
+    val name = runCatching { DownloadCli.downloadLandingName(file.fileName) }.getOrNull() ?: return false
+    val out = dest.resolve(name)
+    if (java.nio.file.Files.exists(out, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false
+    return ProtocolClient(identity).use { client ->
+        var bytes: ByteArray? = null
+        val ok = client.downloadFile(
+            target = SendTarget(parsed.first, parsed.second, true, expectServerFp = pin),
+            token = token,
+            file = file,
+            onBytes = { chunk -> bytes = chunk },
+        )
+        if (!ok) return@use false
+        val chunk = bytes ?: return@use false
+        val part = dest.resolve(".$name.part")
+        runCatching {
+            java.nio.file.Files.write(
+                part, chunk,
+                java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE,
+            )
+            if (java.nio.file.Files.exists(out, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                java.nio.file.Files.deleteIfExists(part)
+                return@runCatching false
+            }
+            java.nio.file.Files.move(part, out)
+            true
+        }.getOrDefault(false)
+    }
+}
+
+/**
+ * Run a guided send in a child JVM. The one-shot entry calls exitProcess on
+ * refusals, so invoking it in-process would kill the shell; subprocess output
+ * is scrubbed before reaching any sink.
+ */
+private fun oneShotSend(
+    target: String,
+    files: List<String>,
+    offer: String?,
+    pin: String?,
+    io: ReplIo,
+): Int {
+    val argv = ArrayList<String>().apply {
+        add("send"); add(target); addAll(files)
+        if (!offer.isNullOrBlank()) { add("--pin"); add(offer) }
+        if (!pin.isNullOrBlank()) { add("--host-fp"); add(pin) }
+    }
+    return try {
+        val java = System.getProperty("java.home") + "/bin/java"
+        val cp = System.getProperty("java.class.path")
+        val args = listOf(java, "-cp", cp) + argv
+        val proc = ProcessBuilder(args).redirectErrorStream(false).start()
+        val stdout = proc.inputStream.bufferedReader().readLines()
+        val stderr = proc.errorStream.bufferedReader().readLines()
+        val code = proc.waitFor()
+        stdout.forEach { io.out(ShellRedact.scrub(it, emptySet())) }
+        stderr.forEach { io.err(ShellRedact.scrub(it, emptySet())) }
+        code
+    } catch (_: Exception) {
+        io.err("send failed")
+        1
+    }
 }
 
 /** Resolves the compiled one-shot facade without naming a generated class. */
