@@ -8,6 +8,7 @@ import app.flit.share.harness.shell.Session
 import app.flit.share.harness.shell.PeerCache
 import app.flit.share.harness.shell.ShellCommands
 import app.flit.share.harness.shell.ShellDiscoveryCommands
+import app.flit.share.harness.shell.ShellDownloadFlow
 import app.flit.share.harness.shell.ShellGetFlow
 import app.flit.share.harness.shell.ShellSendFlow
 import app.flit.share.harness.shell.ShellHelp
@@ -79,16 +80,7 @@ fun main(argv: Array<String>) {
             name = "parcel", group = "Carry", helpLine = "parcel commands: encode decode",
             detail = "Camera and frame handoff are copy-only instructions. The shell pre-creates no staging directory.",
         ),
-        app.flit.share.harness.shell.CommandSpec(
-            name = "host", group = "Download", helpLine = "start a share from a terminal (not in shell)",
-            aliases = setOf("share"), available = false,
-            detail = "Use flit host from a terminal. A host job handle is not wired into the shell, so no shell command starts a listener.",
-        ),
-        app.flit.share.harness.shell.CommandSpec(
-            name = "ticket", group = "Download", helpLine = "paste a download ticket from a terminal (not in shell)",
-            available = false,
-            detail = "Use flit ticket from a terminal. The shell has no hidden-input ticket paste and does not display a raw ticket payload.",
-        ),
+
         app.flit.share.harness.shell.CommandSpec(
             name = "parse-qr", group = "Operator", helpLine = "one-shot QR screenshot decoder (not in shell)", available = false,
             detail = "Use flit-cli parse-qr from a terminal; its raw payload output is not routed through the shell redactor.",
@@ -100,7 +92,7 @@ fun main(argv: Array<String>) {
     )
     val registry = CommandRegistry(
         ShellCommands.builtins() + ShellDiscoveryCommands.commands() +
-            ShellGetFlow.commands() + ShellSendFlow.commands() +
+            ShellGetFlow.commands() + ShellSendFlow.commands() + ShellDownloadFlow.commands() +
             groupSpecs + ShellCircleCommands.commands() +
             ShellCourierCommands.commands().filterNot { it.name == "status" } +
             ShellParcelCommands.commands() + ShellTrustCommands.commands() +
@@ -111,10 +103,11 @@ fun main(argv: Array<String>) {
     // is non-suspend, so a bounded inner runBlocking bridges each command; the
     // collector itself never wraps a suspend call in runCatching.
     val history = ArrayDeque<String>()
+    val hostRuntime = HostRuntime(io, theme, session)
     val status = runBlocking {
         val collector = startCollector(io, theme)
         val dispatch: suspend (List<String>, ReplIo) -> Int = { tokens, sinks ->
-            shellDispatch(tokens, sinks, registry, theme, session, collector, history)
+            shellDispatch(tokens, sinks, registry, theme, session, collector, history, hostRuntime)
         }
         val repl = Repl(registry, { tokens, sinks ->
             kotlinx.coroutines.runBlocking { dispatch(tokens, sinks) }
@@ -123,6 +116,7 @@ fun main(argv: Array<String>) {
             repl.run()
         } finally {
             collector.stop()
+            hostRuntime.stop()
         }
     }
     session.clearSecrets()
@@ -143,7 +137,9 @@ internal suspend fun shellDispatch(
     session: Session,
     collector: DiscoveryCollector,
     history: ArrayDeque<String>,
+    hostRuntime: HostRuntime? = null,
 ): Int {
+    val host = hostRuntime ?: HostRuntime(sinks, theme, session)
     val first = tokens.firstOrNull().orEmpty().lowercase(Locale.ROOT)
     if (first.isNotBlank()) {
         if (history.size >= MAX_HISTORY) history.removeFirst()
@@ -180,9 +176,19 @@ internal suspend fun shellDispatch(
             fetchList = { target, token, pin -> fetchList(target, token, pin) },
             fetchFile = { target, token, pin, file -> fetchFile(target, token, pin, file) },
         )
+        name == "host" || name == "share" || name == "ticket" -> ShellDownloadFlow.dispatch(
+            tokens, sinks, theme, session,
+            startHost = { argv -> host.start(argv) },
+            hostStatus = { host.status() },
+            stopHost = { host.stop() },
+            useTicket = { argv -> oneShot(argv, sinks, "ticket request failed", session) },
+        )
         name == "send" || name == "serve" -> ShellSendFlow.dispatch(
             tokens, sinks, theme, session,
             send = { target, files, offer, pin -> oneShotSend(target, files, offer, pin, sinks, session) },
+            relaySend = { fp, files, pin, relay, token ->
+                oneShotRelaySend(fp, files, pin, relay, token, sinks, session)
+            },
         )
         name in setOf("create", "join", "post", "poll", "vote", "file", "receipt", "pad",
             "role", "kick", "leave", "sync") -> ShellCircleCommands.dispatch(
@@ -337,6 +343,89 @@ private fun oneShotSend(
         if (!pin.isNullOrBlank()) { add("--host-fp"); add(pin) }
     }
     return runOneShot(argv, io, "send failed", redactionSecrets(session, argv))
+}
+
+/**
+ * Bounded child-JVM host helper. Its streaming output passes through the same
+ * redaction choke point as every other shell sink. The one raw ticket handoff
+ * is printed once, only on an interactive terminal; a piped session never sees
+ * the bearer token or the full fingerprint. Stop destroys the child, but the
+ * host server and discovery may hold their ports until JVM exit.
+ */
+internal class HostRuntime(
+    private val io: ReplIo,
+    private val theme: Theme,
+    private val session: Session,
+) {
+    @Volatile private var process: Process? = null
+    @Volatile private var handoffShown = false
+
+    fun start(argv: List<String>): Int {
+        if (process?.isAlive == true) return 2
+        val java = System.getProperty("java.home") + "/bin/java"
+        val cp = System.getProperty("java.class.path")
+        val child = try {
+            ProcessBuilder(listOf(java, "-cp", cp, "app.flit.share.harness.HarnessKt") + argv)
+                .redirectErrorStream(true).start()
+        } catch (_: Exception) {
+            return 1
+        }
+        process = child
+        Thread {
+            try {
+                child.inputStream.bufferedReader().lineSequence().forEach { line ->
+                    val isTicket = line.contains("download code flit://get?")
+                    if (isTicket && theme.interactive && !handoffShown) {
+                        handoffShown = true
+                        io.out(line)
+                    } else {
+                        io.out(ShellRedact.scrub(line, session.secrets()))
+                    }
+                }
+            } catch (_: Exception) {
+                // A destroyed child ends the stream; no status is inferred here.
+            }
+        }.apply {
+            name = "flit-host-output"
+            isDaemon = true
+        }.start()
+        return 0
+    }
+
+    fun status(): String = when {
+        process == null -> "host idle"
+        process?.isAlive == true -> "host running"
+        else -> "host stopped"
+    }
+
+    fun stop() {
+        process?.destroy()
+        process = null
+    }
+}
+
+/**
+ * Relay send reaches the unchanged one-shot `send` in a child JVM so its
+ * exitProcess stays out of the shell. The receiver fingerprint is the target;
+ * --relay names the pairer and --token is opt-in. TLS runs inside the pipe and
+ * the pin is a typed value or that same fingerprint, never an announced one.
+ */
+private fun oneShotRelaySend(
+    fp: String,
+    files: List<String>,
+    pin: String?,
+    relay: String,
+    token: String?,
+    io: ReplIo,
+    session: Session,
+): Int {
+    val argv = ArrayList<String>().apply {
+        add("send"); add(fp); addAll(files)
+        if (!token.isNullOrBlank()) { add("--token"); add(token) }
+        add("--relay"); add(relay)
+        if (!pin.isNullOrBlank()) { add("--host-fp"); add(pin) }
+    }
+    return runOneShot(argv, io, "relay send failed", redactionSecrets(session, argv))
 }
 
 /** Route a W4 command through the unchanged one-shot entry in a child JVM. */

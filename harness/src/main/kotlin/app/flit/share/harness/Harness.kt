@@ -12,9 +12,11 @@ import app.flit.share.protocol.client.PathOutgoing
 import app.flit.share.protocol.client.ProtocolClient
 import app.flit.share.protocol.client.SendReport
 import app.flit.share.protocol.client.SendTarget
+import app.flit.share.protocol.client.TcpLinkProvider
 import app.flit.share.protocol.client.TlsLink
 import app.flit.share.protocol.discovery.UdpDiscovery
 import app.flit.share.protocol.relay.RelayCore
+import app.flit.share.protocol.relay.RelayLinkProvider
 import app.flit.share.protocol.relay.RelaySubscriber
 import app.flit.share.protocol.model.CircleRequest
 import app.flit.share.protocol.model.CircleResponse
@@ -213,7 +215,8 @@ serve [--alias N] [--port P] [--dir D] [--udp-port N] [--http] [--hidden] [--ann
       [--relay host:port --token T] -- serve only inside a blind pairer (milestone E)
 ${DownloadCli.usage()}
 discover [--wait S] [--udp-port N] [--http] [--announce-to ip:port,...]
-send <ip[:port] | alias> <file...> [--http] [--pin PIN] [--parallel N] [--multi]
+send <ip[:port] | alias | FP> <file...> [--http] [--pin PIN] [--parallel N] [--multi]
+      [--relay host:port --token T] -- pair through a blind relay; FP names the receiver
 info <ip[:port]> [--http]
 bt-sim [file...] [--bytes MB] [--no-tls] -- both ends in one process over the pipe carrier
 relay [--port P] [--host IP] [--token T] [--park-timeout S] -- blind pairer for unreachable peers (milestone E)
@@ -903,6 +906,26 @@ private suspend fun discover(args: ParsedArgs) {
     }
 }
 
+/**
+ * Build the relay send route. The positional [targetArg] is the receiver's
+ * canonical fingerprint, [relayAddr] replaces the peer address, and the TLS
+ * anchor is an explicit --host-fp or that same fingerprint. An announced or
+ * discovered value is never accepted here. Null means refuse before any byte.
+ */
+internal fun relaySendTarget(
+    targetArg: String,
+    relayAddr: String,
+    hostFp: String?,
+): SendTarget? {
+    val fp = targetArg.trim().uppercase(Locale.ROOT)
+    if (!Regex("[0-9A-Fa-f]{64}").matches(fp)) return null
+    val host = relayAddr.substringBeforeLast(':')
+    val portText = if (relayAddr.contains(':')) relayAddr.substringAfterLast(':') else ""
+    val port = portText.toIntOrNull() ?: return null
+    if (host.isBlank() || port !in 1..65535) return null
+    return SendTarget(host, port, true, relayFor = fp, expectServerFp = normalized(hostFp) ?: fp)
+}
+
 private suspend fun send(args: ParsedArgs) {
     if (args.positional.size < 3) { usage(); return }
     val targetArg = args.positional[1]
@@ -910,7 +933,18 @@ private suspend fun send(args: ParsedArgs) {
     val identity = loadOrCreateIdentity()
     val alias = args.opt("--alias") ?: "Flit-sender"
 
-    val target: SendTarget = resolveTarget(targetArg, args, identity, alias)
+    // Relay is opt-in and last. The positional is the receiver's fingerprint;
+    // the relay address replaces the peer address, and the same TLS protocol
+    // runs inside the paired pipe. With no explicit --host-fp, the receiver
+    // fingerprint is the TLS anchor. Neither an announced value nor discovery
+    // is ever promoted to an anchor.
+    val relayAddr = args.opt("--relay")
+    val relayTarget = relayAddr?.let { relaySendTarget(targetArg, it, args.opt("--host-fp")) }
+    if (relayAddr != null && relayTarget == null) {
+        System.err.println("!! relay send needs a 64-hex receiver fingerprint and a relay host:port")
+        exitProcess(2)
+    }
+    val target: SendTarget = relayTarget ?: resolveTarget(targetArg, args, identity, alias)
 
     val specs = expandSpecs(paths)
     if (specs.isEmpty()) {
@@ -927,7 +961,10 @@ private suspend fun send(args: ParsedArgs) {
         port = Protocol.DEFAULT_PORT,
         protocol = "https",
     )
-    val client = ProtocolClient(identity)
+    val client = ProtocolClient(
+        identity,
+        links = if (relayAddr != null) RelayLinkProvider(identity, args.opt("--token")) else TcpLinkProvider(identity),
+    )
     client.use {
         val report = it.sendFiles(
             target = target,

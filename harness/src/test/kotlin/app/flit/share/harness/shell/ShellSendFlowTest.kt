@@ -559,4 +559,112 @@ class ShellSendFlowTest {
         assertFalse(outputs.any { it.contains(ANCHOR) })
         assertFalse(outputs.any { it.contains(Regex("\\d+\\.\\d+")) })
     }
+
+    // ==== relay send =========================================================
+
+    private class RelayRecorder(var result: Int = 0) {
+        var calls = 0
+        var fp: String? = null
+        var files: List<String> = emptyList()
+        var pin: String? = null
+        var relay: String? = null
+        var token: String? = null
+
+        val send: (String, List<String>, String?, String, String?) -> Int =
+            { f, files, pin, relay, token ->
+                calls++
+                fp = f
+                this.files = files
+                this.pin = pin
+                this.relay = relay
+                this.token = token
+                result
+            }
+    }
+
+    @Test
+    fun relaySendUsesTheReceiverFingerprintAndDefaultsTheAnchorToIt() = runBlocking {
+        val direct = Recorder()
+        val recorder = RelayRecorder()
+        val s = Sinks()
+        val status = ShellSendFlow.dispatch(
+            listOf(
+                "send", ANCHOR, FILE_A,
+                "--relay", "127.0.0.1:53318", "--token", "RELAY-TOKEN", "--yes",
+            ),
+            s.io(), Theme.PLAIN, Session(), direct.send, recorder.send,
+        )
+        assertEquals(0, status)
+        assertEquals(0, direct.calls, "relay must not use the direct seam")
+        assertEquals(1, recorder.calls)
+        assertEquals(ANCHOR, recorder.fp)
+        assertEquals(ANCHOR, recorder.pin, "the receiver fingerprint is the TLS anchor by default")
+        assertEquals("127.0.0.1:53318", recorder.relay)
+        assertEquals("RELAY-TOKEN", recorder.token)
+        assertEquals(listOf(FILE_A), recorder.files)
+        assertFalse(s.joined().contains("RELAY-TOKEN"))
+    }
+
+    @Test
+    fun explicitAnchorOverridesTheRelayDefaultAndIsNeverEchoed() = runBlocking {
+        val recorder = RelayRecorder()
+        val s = Sinks()
+        val status = ShellSendFlow.dispatch(
+            listOf(
+                "send", ANCHOR, FILE_A, "--relay", "127.0.0.1:53318",
+                "--host-fp", OTHER_ANCHOR, "--yes",
+            ),
+            s.io(), Theme.PLAIN, Session(), Recorder().send, recorder.send,
+        )
+        assertEquals(0, status)
+        assertEquals(OTHER_ANCHOR, recorder.pin)
+        assertFalse(s.joined().contains(OTHER_ANCHOR))
+    }
+
+    @Test
+    fun relayRefusesAnAddressTargetAndNeverCallsEitherSeam() = runBlocking {
+        val direct = Recorder()
+        val recorder = RelayRecorder()
+        val s = Sinks()
+        val status = ShellSendFlow.dispatch(
+            listOf("send", TARGET, FILE_A, "--relay", "127.0.0.1:53318", "--yes"),
+            s.io(), Theme.PLAIN, Session(), direct.send, recorder.send,
+        )
+        assertEquals(2, status)
+        assertEquals(0, direct.calls)
+        assertEquals(0, recorder.calls)
+        assertTrue(s.joined().contains("receiver fingerprint"))
+    }
+
+    @Test
+    fun relayRefusesBadAddressAndMissingConsent() = runBlocking {
+        val bad = Sinks()
+        assertEquals(
+            2, ShellSendFlow.dispatch(
+                listOf("send", ANCHOR, FILE_A, "--relay", "127.0.0.1:bad", "--yes"),
+                bad.io(), Theme.PLAIN, Session(), Recorder().send, RelayRecorder().send,
+            ),
+        )
+        val noConsent = Sinks()
+        val recorder = RelayRecorder()
+        assertEquals(
+            2, ShellSendFlow.dispatch(
+                listOf("send", ANCHOR, FILE_A, "--relay", "127.0.0.1:53318"),
+                noConsent.io(), Theme.PLAIN, Session(), Recorder().send, recorder.send,
+            ),
+        )
+        assertEquals(0, recorder.calls)
+    }
+
+    @Test
+    fun relayIsRefusedCleanlyWhenNoRelaySeamIsInjected() = runBlocking {
+        val s = Sinks()
+        val status = ShellSendFlow.dispatch(
+            listOf("send", ANCHOR, FILE_A, "--relay", "127.0.0.1:53318", "--yes"),
+            s.io(), Theme.PLAIN, Session(), Recorder().send,
+        )
+        assertEquals(2, status)
+        assertTrue(s.joined().contains("not available"))
+        assertFalse(s.joined().contains(ANCHOR))
+    }
 }

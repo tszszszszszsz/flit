@@ -46,6 +46,9 @@ object ShellSendFlow {
     private const val TOO_MANY_FILES = "too many files"
     private const val BAD_OFFER = "invalid offer code"
     private const val BAD_ANCHOR = "invalid TLS anchor"
+    private const val BAD_RELAY = "invalid relay address"
+    private const val BAD_RELAY_TARGET = "relay send needs a receiver fingerprint"
+    private const val RELAY_UNAVAILABLE = "relay send is not available in this shell"
     private const val SEND_DECLINED = "cancelled; nothing sent"
     private const val SEND_NO_HIDDEN = "hidden input unavailable; nothing sent"
     private const val SERVE_DECLINED = "cancelled; no listener started"
@@ -62,7 +65,7 @@ object ShellSendFlow {
             name = "send",
             group = GROUP,
             helpLine = "send files to a peer",
-            detail = "Guided peer, file, offerCode and TLS anchor prompts; --pin sets the offerCode, --host-fp sets the TLS anchor. Requires explicit consent and never sends automatically.",
+            detail = "Guided peer, file, offerCode and TLS anchor prompts; --pin sets the offerCode, --host-fp sets the TLS anchor. For a peer on another network, --relay host:port --token T sends through a self-hosted blind pairer; the peer is then named by its 64-hex fingerprint, which is also the TLS anchor unless --host-fp overrides it. Relay is opt-in and last. Requires explicit consent and never sends automatically.",
         ),
         CommandSpec(
             name = "serve",
@@ -83,11 +86,12 @@ object ShellSendFlow {
         theme: Theme,
         session: Session,
         send: (target: String, files: List<String>, offerCode: String?, pin: String?) -> Int,
+        relaySend: ((fp: String, files: List<String>, pin: String?, relay: String, token: String?) -> Int)? = null,
     ): Int {
         val command = tokens.firstOrNull()?.let(::canonical)
             ?: return refuse(io, theme, UNKNOWN_COMMAND)
         return when (command) {
-            "send" -> sendFlow(tokens, io, theme, session, send)
+            "send" -> sendFlow(tokens, io, theme, session, send, relaySend)
             "serve" -> serveFlow(tokens, io, theme, session)
             else -> refuse(io, theme, UNKNOWN_COMMAND)
         }
@@ -99,19 +103,31 @@ object ShellSendFlow {
         theme: Theme,
         session: Session,
         send: (target: String, files: List<String>, offerCode: String?, pin: String?) -> Int,
+        relaySend: ((fp: String, files: List<String>, pin: String?, relay: String, token: String?) -> Int)?,
     ): Int {
         val options = parse(tokens)
         if (options.badOption) return refuse(io, theme, BAD_OPTION)
-        val secrets = session.secrets().toSet()
+        // The relay token is sensitive even though it is supplied as a flag:
+        // register it before any sink can render a line in this flow.
+        val secrets = session.secrets().toSet() + listOfNotNull(options.relayToken)
 
         // Peer. A remembered target is a UI value already sanitised by Session;
-        // an absent one is asked for, and EOF cancels without sending.
+        // an absent one is asked for, and EOF cancels without sending. On a
+        // relay route the peer is a canonical fingerprint, never a discovered
+        // address and never announced trust.
+        val relay = options.relayFlag
+        val promptLabel = if (relay == null) "peer (host:port)" else "receiver fingerprint"
         val targetRaw = options.positional.getOrNull(0)
             ?: session.state.currentTarget
-            ?: ask(io, theme, "peer (host:port)", hidden = false, secrets)
+            ?: ask(io, theme, promptLabel, hidden = false, secrets)
             ?: return cancel(io, theme, SEND_DECLINED, secrets)
         val target = targetRaw.trim()
-        if (!validTarget(target)) return refuse(io, theme, BAD_TARGET)
+        if (relay != null) {
+            if (!is64Hex(target)) return refuse(io, theme, BAD_RELAY_TARGET)
+            if (!validRelay(relay) || (options.relayToken != null && !safeValue(options.relayToken!!, MAX_CODE))) {
+                return refuse(io, theme, BAD_RELAY)
+            }
+        } else if (!validTarget(target)) return refuse(io, theme, BAD_TARGET)
 
         // Files. One positional or one guided path; the cap is applied before
         // the injected seam is called, so nothing is enumerated on refusal.
@@ -150,13 +166,22 @@ object ShellSendFlow {
             ?: ask(io, theme, "TLS anchor (optional)", hidden = true, secrets)
         val anchor = anchorRaw?.trim()?.takeIf { it.isNotEmpty() }
         if (anchor != null && !is64Hex(anchor)) return refuse(io, theme, BAD_ANCHOR)
+        // On a relay route the receiver fingerprint is the TLS anchor unless a
+        // canonical --host-fp was typed explicitly.
+        val relayAnchor = anchor ?: target.takeIf { relay != null }
 
         if (!exchangeConsent(
             io, theme, options.yes, "send files to this peer?", SEND_DECLINED, SEND_REQUIRED, secrets,
         )) return 2
 
         val result = try {
-            send(target, files, offerCode, anchor)
+            if (relay != null) {
+                if (relaySend == null) {
+                    emit(io, theme, Tone.WARN, RELAY_UNAVAILABLE, secrets)
+                    return 2
+                }
+                relaySend(target, files, relayAnchor, relay, options.relayToken)
+            } else send(target, files, offerCode, anchor)
         } catch (failure: Exception) {
             // Never relay a failure message: it may carry a path, a URI or a code.
             emit(io, theme, Tone.ERROR, SEND_FAILED, secrets)
@@ -264,6 +289,8 @@ object ShellSendFlow {
         val positional = ArrayList<String>()
         var offer: String? = null
         var anchor: String? = null
+        var relay: String? = null
+        var relayToken: String? = null
         var yes = false
         var bad = false
         var i = 1
@@ -271,8 +298,8 @@ object ShellSendFlow {
             val token = tokens[i]
             when {
                 token == "--yes" -> yes = true
-                token == "--pin" || token == "--host-fp" ||
-                    token == "--dir" || token == "--dest" || token == "--port" -> {
+                token == "--pin" || token == "--host-fp" || token == "--relay" ||
+                    token == "--token" || token == "--dir" || token == "--dest" || token == "--port" -> {
                     val value = tokens.getOrNull(i + 1)
                     if (value == null) {
                         bad = true
@@ -280,6 +307,8 @@ object ShellSendFlow {
                         when (token) {
                             "--pin" -> if (offer == null) offer = value
                             "--host-fp" -> if (anchor == null) anchor = value
+                            "--relay" -> if (relay == null) relay = value
+                            "--token" -> if (relayToken == null) relayToken = value
                             // --dir/--dest/--port are accepted and ignored:
                             // serve records a boundary and starts no listener.
                         }
@@ -294,6 +323,14 @@ object ShellSendFlow {
                     val value = token.substring("--host-fp=".length)
                     if (anchor == null) anchor = value
                 }
+                token.startsWith("--relay=") -> {
+                    val value = token.substring("--relay=".length)
+                    if (relay == null) relay = value
+                }
+                token.startsWith("--token=") -> {
+                    val value = token.substring("--token=".length)
+                    if (relayToken == null) relayToken = value
+                }
                 token.startsWith("--dir=") || token.startsWith("--dest=") ||
                     token.startsWith("--port=") -> Unit // accepted, not used here
                 token.startsWith("--") -> Unit // unknown flag: ignore, never echo
@@ -301,13 +338,15 @@ object ShellSendFlow {
             }
             i++
         }
-        return Options(positional, offer, anchor, yes, bad)
+        return Options(positional, offer, anchor, relay, relayToken, yes, bad)
     }
 
     private data class Options(
         val positional: List<String>,
         val offerFlag: String?,
         val anchorFlag: String?,
+        val relayFlag: String?,
+        val relayToken: String?,
         val yes: Boolean,
         val badOption: Boolean,
     )
@@ -325,6 +364,16 @@ object ShellSendFlow {
             if (value.substringBeforeLast(':').isEmpty()) return false
         }
         return true
+    }
+
+    /** A self-hosted relay address: host:port with a numeric, in-range port. */
+    private fun validRelay(value: String): Boolean {
+        if (!safeValue(value, MAX_VALUE)) return false
+        if (value.any { it.isWhitespace() }) return false
+        val host = value.substringBeforeLast(':')
+        val port = if (value.contains(':')) value.substringAfterLast(':') else ""
+        if (host.isBlank() || port.isEmpty() || port.length > 5 || !port.all { it in '0'..'9' }) return false
+        return port.toIntOrNull() in 1..65535
     }
 
     /** Bounded, control-free, non-bearer text. */
