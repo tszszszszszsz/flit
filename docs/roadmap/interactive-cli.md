@@ -22,9 +22,10 @@ before returning. The one-shot `flit-cli` commands remain unchanged and availabl
 - `install-cli.sh` gains a second launcher named `flit`; the existing `flit-cli`
   launcher, distribution name and version stay as they are.
 - Wi-Fi and LAN are first-class. Bluetooth remains a labelled boundary in this CLI
-  because the radio lives in the Android app. Relay is opt-in and last. The harness has
-  no `relayFor` wiring in its send path, so a shell relay route that changes nothing is
-  not advertised: relay support is a recorded boundary until that wiring exists.
+  because the radio lives in the Android app. Relay is opt-in and last. Both the shell
+  and the one-shot CLI now use the unchanged `SendTarget.relayFor` seam for a
+  self-hosted pairer; no relay is started by the shell and no phone-to-phone relay
+  walk is recorded.
 - No account, cloud, ads, telemetry or SDK that phones home.
 - No automatic send, download, listen, trust, pairing or relay action. Every action
   follows an explicit command and, where risky, an explicit confirmation.

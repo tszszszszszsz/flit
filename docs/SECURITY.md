@@ -18,7 +18,7 @@
   SDK 37) with attached log, UI or state from a phone-centred walk. A CLI-only
   run stays SIM-HARN; a walk is claimed only where a completion note records one.
 
-Rig status: 463 protocol + 187 core + 257 app + 551 harness = 1,458 tests, 0
+Rig status: 463 protocol + 187 core + 257 app + 569 harness = 1,476 tests, 0
 failures, 0 errors, 0 skipped in the last full green test XML (2026-11-28,
 `docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
@@ -1750,6 +1750,16 @@ diagnostic uses. The pass is fail-closed and idempotent: a secret that is itself
 a 64-hex pin or a ticket token is fully masked, not shortened to a fragment.
 `Repl` never echoes an input line or a thrown command failure's text, so a
 pasted secret cannot reach a sink by that path either.
+
+### Relay send and host ticket handoff
+
+A relay send takes the receiver's 64-hex fingerprint as the pairing hint and the
+TLS anchor; `--host-fp` may override only the anchor with another typed value. An
+announced fingerprint is never promoted to either. The relay token is registered
+as a session secret before any sink renders a line. A host ticket carries the
+bearer token and the full fingerprint: it is printed once in full on an
+interactive terminal and is masked in every piped or later display. `host stop`
+destroys the child but cannot close server sockets owned by that child.
 
 ### Hidden input and the one permitted ticket display
 

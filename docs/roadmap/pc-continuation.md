@@ -68,8 +68,8 @@ The matching test directory holds ten test classes, including `FlitQrTest`,
 
 The old floor was 778, split as 362 protocol + 112 core + 212 app + 92
 harness. That split was a projection before the extended rig was green. The
-current four-module JUnit XML records 463 protocol + 187 core + 257 app + 551
-harness = 1,458 tests with zero failures, errors and skipped cases; 778 is
+current four-module JUnit XML records 463 protocol + 187 core + 257 app + 569
+harness = 1,476 tests with zero failures, errors and skipped cases; 778 is
 historical, and moved tests kept their assertions and evidence level. Re-baseline
 rules are in `docs/roadmap/03-quality-gates.md` and
 `docs/roadmap/desktop-test-migration.md`.

@@ -32,9 +32,9 @@ read cleanly. The rig task list and the counts are one change, not a follow-up
 to the source move.
 
 A new module count is a result only with green JUnit XML. The extended-rig XML
-exists and records `:core` at 167 cases within 1,458 (463 + 187 + 257 + 551),
+exists and records `:core` at 167 cases within 1,476 (463 + 187 + 257 + 569),
 zero failures, errors and skipped cases; the 112 figure is historical. The three-module 778 (362 + 324 + 92) and the projected four-module 778
-(362 + 112 + 212 + 92) are historical; the current inventory is 1,458. A move
+(362 + 112 + 212 + 92) are historical; the current inventory is 1,476. A move
 between modules does not by itself discard or reassign a baseline.
 
 ## Failure stories
@@ -66,12 +66,12 @@ commit per day, the full rig green before the commit, and a completion note unde
 written early is held until its own weekday; no day carries work from a later
 date and no completion note is backdated.
 
-The last recorded full test run passed 1,458 tests with zero failures, errors
+The last recorded full test run passed 1,476 tests with zero failures, errors
 and skipped cases. The release assembly completed green after the R8 keep-rule
 fix in `app/proguard-rules.pro`; assembly results are not part of the JUnit XML.
 The four test tasks plus both assemblies passed in one full rig run after that
 fix. The 778 floor stays historical at the 362 protocol + 112 core + 212 app +
-92 harness projection; the 1,458 figure is the current count from green XML.
+92 harness projection; the 1,476 figure is the current count from green XML.
 
 The 2027-01-12 protocol day carries PURE cases for the prepare certificate and
 body signature, the sender-side TLS peer pin and the replay retention decisions.

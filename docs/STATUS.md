@@ -5,8 +5,8 @@ new additions to the tree. The latest tag is `v0.3.1`; source still declares
 `0.3.1` with code `4`, and `v0.3.2` is planned in the docs but not tagged or
 released.
 
-The full rig is green: 463 protocol, 187 core, 257 app and 551 harness tests,
-1,458 total, with zero failures, errors and skipped cases. The zero-skipped value is an observation with
+The full rig is green: 463 protocol, 187 core, 257 app and 569 harness tests,
+1,476 total, with zero failures, errors and skipped cases. The zero-skipped value is an observation with
 `FLIT_HARNESS_HOME` unset; one harness gate also depends on POSIX file
 attribute availability. Debug APK, release APK,
 CLI install tree and CLI zip all build successfully. That result is the last
@@ -23,21 +23,23 @@ command surface is unchanged. Launcher and registry shapes are source facts (COD
 the shell seam tests are in-memory (PURE). The fresh four-module `--rerun-tasks`
 XML recorded in `docs/TESTING.md` includes the shell cases.
 
-The installed main registers the builtins, discovery, `list`/`get` and `send`/`serve`
-and every W4 group token; group routing is covered by in-memory dispatch tests. Bare
-`trust` and `receive` are routed, and `host` and `ticket` stay recorded boundaries
-for the one-shot CLI. No PTY smoke capture is recorded
-here; a PTY smoke would be SIM-HARN, and no DEVICE row is produced by this wave. Shell
+The installed main registers the builtins, discovery, `list`/`get`, `send`/`serve`,
+`host`/`ticket` and every W4 group token; group routing is covered by in-memory
+dispatch tests. Bare `trust` and `receive` are routed. `send --relay host:port --token T`
+now sends through a self-hosted blind pairer to a receiver named by its 64-hex
+fingerprint; the CLI has the same relay send route. A PTY smoke is recorded in
+`docs/TESTING.md` §4.12 (SIM-HARN); no DEVICE row is produced by this wave. Shell
 output makes no version or tag claim.
 
-The W4 boundaries stay recorded rather than advertised: relay has no `relayFor` wiring
-in the harness send path, prepare gates are hardcoded off in `DownloadCli.host`,
-Bluetooth onboarding stays in `:app`, no remote part list is exposed, `circle rekey` has
-no command, peer removal is a boundary, and no send, download, listen, trust or relay
-action is automatic. Cancellation sends no bytes. The registry exposes `resolve`,
-`all`, `available` and `completions` but no `stopAll` seam: the only job teardown in
-this slice is the discovery collector's `stop()` at shell exit, and no host, serve or
-relay runtime keeps a stoppable handle. No security proof and no new trust
+The boundaries that remain are recorded rather than advertised: prepare gates are
+hardcoded off in `DownloadCli.host`, Bluetooth onboarding stays in `:app`, no remote
+part list is exposed, `circle rekey` has no command, peer removal is a boundary, and
+no send, download, listen, trust or relay action is automatic. Cancellation sends no
+bytes. A stopped host child may hold its sockets until JVM exit. The registry exposes
+`resolve`, `all`, `available` and `completions` but no `stopAll` seam: teardown is the
+discovery collector's `stop()` and the host runtime's `stop()` at shell exit. Relay
+send is proven only in an in-process/harness pairer and a box-only two-process walk;
+no phone-to-phone relay walk is recorded. No security proof and no new trust
 guarantee is claimed; this status is not a completion or release record.
 
 ## Shipped capability

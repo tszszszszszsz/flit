@@ -19,7 +19,7 @@ not turn it into evidence.
 | SIM-HARN | In-process runs over production endpoints — `ProtocolClient`, `ServerCore`/`LinkServer` and `RelayServer` with real TLS inside a pipe. PNG frames are rendered and decoded on one box. A piped installed-`flit` launcher smoke (Tier B) and a PTY smoke (Tier C) of the interactive shell are SIM-HARN; a Tier C result is recorded only when a PTY is available. | A radio path, a second physical phone, a camera, or peer-side confirmation outside that box. A CLI-only exercise with no phone observation stays at this level. |
 | DEVICE | An observation on physical hardware with logcat, UI capture, state files or a digest read tied to a phone-centred walk. | Anything not captured in that run. The recorded walks use one phone, one build and one session; they do not establish a larger mesh, a second phone, timing, throughput or power beyond the specific figures captured. Absence of an expected line is an observation; absence of a whole step is recorded as not verified. |
 
-Last recorded XML (2027-02-04): 1,458 = 463 protocol + 187 core + 257 app + 551
+Last recorded XML (2027-02-07): 1,476 = 463 protocol + 187 core + 257 app + 569
 harness, zero failures/errors/skipped from the fresh four-module run after the
 shell landed. The zero-skipped value is an observation with
 `FLIT_HARNESS_HOME` unset and POSIX file attributes available; harness
@@ -279,8 +279,9 @@ selection and number-key entry are the reachable selectors, with no raw-mode
 dependency. No remote part list is exposed. These are boundaries, not working
 shell routes.
 
-**Host stop is not graceful teardown (open boundary).** `ShellHostSession.stop`
-and `close` only interrupt the helper thread and mark the session abandoned;
+**Host stop is not graceful teardown (open boundary).** The shell's host runtime
+and `ShellHostSession.stop` only destroy the child or interrupt the helper and
+mark the session abandoned;
 they cannot close the `ProtocolServer` or `UdpDiscovery` that `DownloadCli.host`
 owns. Those TCP/UDP sockets stay bound until JVM exit, and a later `start` on the
 same ports can fail to rebind. `exit` is the shell stop path; deterministic

@@ -77,7 +77,7 @@ row is claimed. The fresh four-module `--rerun-tasks` XML is recorded below.
 - **No offline `.flitpack` bundle.** Discussed and designed in principle; not built, not claimed.
 - **No backup restoration of sharing.** A ROM kill is followed by silent restore on next open, not by a guaranteed background restart. MIUI autostart is user-controlled.
 - **No encrypted Circle log.** Events are signed and TLS-protected in transit, but stored bodies are plaintext JSON. The docs say so; do not put secrets in Circle messages.
-- **Interactive shell items are parked or recorded, not shipped flows.** Raw-mode and arrow-key cursor movement are parked; numbered selection and number-key entry are the reachable selectors. Shell relay advertising is parked until the harness send path has `relayFor` wiring; `relay setup`/`relay status` stay instruction-only and last. There is no `circle rekey` verb, no dispatch branch, usage line or `CircleRequest` action; rotation stays host-side on departure. Peer removal is a boundary and `forget` is a secret-clear builtin, not a peer-row verb. Phone-to-phone radio from the shell is out of scope: Bluetooth lives in `:app`. Gate settings are shell-local display state because `DownloadCli.host` hardcodes its prepare gates off, and no remote part list is exposed. The desktop GUI stays parked. These are scope statements, not evidence of working routes.
+- **Interactive shell items are parked or recorded, not shipped flows.** Raw-mode and arrow-key cursor movement are parked; numbered selection and number-key entry are the reachable selectors. Relay send now uses the unchanged `SendTarget.relayFor` seam from both the shell and the one-shot CLI; `relay setup` stays instruction-only and last, and no phone-to-phone relay walk is recorded. `host` and `ticket` are reachable from the shell through bounded child helpers, with the ticket shown in full exactly once on a terminal. There is no `circle rekey` verb, no dispatch branch, usage line or `CircleRequest` action; rotation stays host-side on departure. Peer removal is a boundary and `forget` is a secret-clear builtin, not a peer-row verb. Phone-to-phone radio from the shell is out of scope: Bluetooth lives in `:app`. Gate settings are shell-local display state because `DownloadCli.host` hardcodes its prepare gates off, and no remote part list is exposed. The desktop GUI stays parked. These are scope statements, not evidence of working routes.
 
 ## 6. Postmortems
 
@@ -131,7 +131,7 @@ File drops push bytes through `sendFiles`; the signed announcement alone did not
 | Interactive CLI | landed in source at W5 as a local-only `flit` shell; one-shot `flit-cli` unchanged; no device walk and no release claim; counts from the fresh four-module XML below |
 
 `v0.3.2` is the planned security closeout release, not a published one. Last
-recorded XML (2026-11-28): 1,458 = 463 protocol + 187 core + 257 app + 551
+recorded XML (2026-11-28): 1,476 = 463 protocol + 187 core + 257 app + 569
 harness, zero failures/errors/skipped from the fresh four-module `--rerun-tasks`
 XML cross-checked with `check-test-xml.py`; it includes the shell test cases.
 The release assembly claim is unchanged. The prepare

@@ -14,7 +14,7 @@
 | **DEVICE** | An observation on physical hardware with attached logcat, UI, state or digest from a phone-centred walk. A CLI-only or in-process run stays SIM-HARN. The dated walks are cited; nothing else is claimed as walked. |
 
 Current rig state: last recorded XML (2026-11-28, `docs/TESTING.md` §1) —
-**463 protocol + 187 core + 257 app + 551 harness = 1,458 tests, 0 failures, 0
+**463 protocol + 187 core + 257 app + 569 harness = 1,476 tests, 0 failures, 0
 errors, 0 skipped** from the fresh four-module run after the shell landed. That result covers the four test tasks;
 the release assembly is also recorded green after the R8 keep-rule change. The 769 figure (359 + 323 + 87), the 714 figure
 (330 + 309 + 75) and the three-module 778 green figure are historical; the older
@@ -511,6 +511,9 @@ by the caller; none is a silent fallback.
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| `send --relay host:port --token T` to a receiver fingerprint | the pairer re-subscribes; the shell does not retry without a new command | a hash-exact landing on the paired receiver, HTTP 200 means accepted | the receiver's landing directory | nothing | CODE `SendTarget.relayFor`; PURE `RelaySendTargetTest`, `ShellSendFlowTest`; SIM-HARN two-process relay walk |
+| `host --dir ...`, `host status`, `host stop` | no | a bounded child helper; stop destroys the child but sockets may stay bound | the shared directory | nothing | CODE `ShellDownloadFlow`, `HostRuntime`; PURE `ShellDownloadFlowTest`; SIM-HARN piped shell |
+| `ticket <code> [--all]` | no | a one-shot `list` or `get --all` behind explicit consent | downloaded files in the one-shot landing directory | the bearer token is never echoed | CODE `ShellDownloadFlow`; PURE `ShellDownloadFlowTest`; SIM-HARN piped shell |
 | Recipient certificate absent from log and roster | yes — a later roster answer | no — `seal` refuses and logs | events stay in the sender's own log | nothing | CODE `CourierEnvelope.seal`; PURE `CourierEnvelopeCryptoTest` |
 | Extra parcel body key, blank `toFp`, or `envelope` over `MAX_ENVELOPE_CHARS` | no | `Invalid`; no id reserved | existing bag unchanged | incoming event | CODE `CourierCarryCore.validParcelBody`; PURE `CourierCarryCodecTest` |
 | `decode` sees truncated, oversized or unknown-field envelope bytes | no | `decode` returns null | existing bag unchanged | malformed body | CODE `CourierEnvelope.decode`; PURE `CourierEnvelopeCodecTest` |
@@ -583,6 +586,9 @@ parcel. No remote proof of an end-to-end landing is available at this layer.
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| `send --relay host:port --token T` to a receiver fingerprint | the pairer re-subscribes; the shell does not retry without a new command | a hash-exact landing on the paired receiver, HTTP 200 means accepted | the receiver's landing directory | nothing | CODE `SendTarget.relayFor`; PURE `RelaySendTargetTest`, `ShellSendFlowTest`; SIM-HARN two-process relay walk |
+| `host --dir ...`, `host status`, `host stop` | no | a bounded child helper; stop destroys the child but sockets may stay bound | the shared directory | nothing | CODE `ShellDownloadFlow`, `HostRuntime`; PURE `ShellDownloadFlowTest`; SIM-HARN piped shell |
+| `ticket <code> [--all]` | no | a one-shot `list` or `get --all` behind explicit consent | downloaded files in the one-shot landing directory | the bearer token is never echoed | CODE `ShellDownloadFlow`; PURE `ShellDownloadFlowTest`; SIM-HARN piped shell |
 | Recipient cert absent from the signed log and the host roster | yes — a later roster answer | no — drop refused, no `parcel` posted | source events stay in the sender's own log | nothing | CODE `FlitEngine.circleCourierDrop` |
 | `parcel` body with extra keys, blank/oversized `toFp`, or `envelope` over `MAX_ENVELOPE_CHARS` | no | rejected by `circleBodyValid` before `evaluate` | bag unchanged | incoming event | CODE `FlitCircleSync.circleBodyValid/fresh`; PURE `FlitCircleSyncTest` |
 | Parcel signature or cert binding fails in `fresh()` | no | refused by `CircleCore.verify` before `evaluate` | bag unchanged | incoming event | CODE `FlitCircleSync.fresh`; PURE `CourierEnvelopeCryptoTest`, `CourierIntegrationTest` |
@@ -1049,11 +1055,14 @@ observation.
 The patches across protocol, core, app and harness add the refusals below. Each
 row states what retries, what concludes and what is kept. Evidence is CODE plus
 JVM PURE or in-process SIM/HARN; no row claims DEVICE, and none is a security
-proof. The 1,458-test inventory (`docs/TESTING.md` §1) is a test count, not a
+proof. The 1,476-test inventory (`docs/TESTING.md` §1) is a test count, not a
 device observation.
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| `send --relay host:port --token T` to a receiver fingerprint | the pairer re-subscribes; the shell does not retry without a new command | a hash-exact landing on the paired receiver, HTTP 200 means accepted | the receiver's landing directory | nothing | CODE `SendTarget.relayFor`; PURE `RelaySendTargetTest`, `ShellSendFlowTest`; SIM-HARN two-process relay walk |
+| `host --dir ...`, `host status`, `host stop` | no | a bounded child helper; stop destroys the child but sockets may stay bound | the shared directory | nothing | CODE `ShellDownloadFlow`, `HostRuntime`; PURE `ShellDownloadFlowTest`; SIM-HARN piped shell |
+| `ticket <code> [--all]` | no | a one-shot `list` or `get --all` behind explicit consent | downloaded files in the one-shot landing directory | the bearer token is never echoed | CODE `ShellDownloadFlow`; PURE `ShellDownloadFlowTest`; SIM-HARN piped shell |
 | Prepare gate on and no `X-Flit-Prepare-Cert` / `X-Flit-Prepare-Sig`, or a header over 8 KiB / 2 KiB | no | `403` + refusal marker before the delegate | nothing moved | the offer | CODE `ServerCore.verifyPrepareBinding`, `:369-384`; PURE `ProtocolRefusalTest`, `TrustGateTest` |
 | Replayed certificate without a body signature, a signature by another key, or a changed body byte | no | `403` before the delegate; no pin tier written | nothing moved | the offer | CODE `TlsIdentity.verifyWithCertificate`, `ServerCore.kt:472-493`; PURE `PeerIdentityPinTest`, `ProtocolRefusalTest` |
 | Declared `info.fingerprint` differs from the certificate's own SHA-256 DER | no | `CertMismatch` before any list check; 12-hex code logged | nothing moved | the offer | CODE `TrustGate.kt:90-103`; PURE `TrustGateTest`, `ProtocolRefusalTest` |
@@ -1096,6 +1105,9 @@ proof; the counts for these classes are in the fresh four-module XML in
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| `send --relay host:port --token T` to a receiver fingerprint | the pairer re-subscribes; the shell does not retry without a new command | a hash-exact landing on the paired receiver, HTTP 200 means accepted | the receiver's landing directory | nothing | CODE `SendTarget.relayFor`; PURE `RelaySendTargetTest`, `ShellSendFlowTest`; SIM-HARN two-process relay walk |
+| `host --dir ...`, `host status`, `host stop` | no | a bounded child helper; stop destroys the child but sockets may stay bound | the shared directory | nothing | CODE `ShellDownloadFlow`, `HostRuntime`; PURE `ShellDownloadFlowTest`; SIM-HARN piped shell |
+| `ticket <code> [--all]` | no | a one-shot `list` or `get --all` behind explicit consent | downloaded files in the one-shot landing directory | the bearer token is never echoed | CODE `ShellDownloadFlow`; PURE `ShellDownloadFlowTest`; SIM-HARN piped shell |
 | Unknown command or unknown first token | no | no dispatch; a bounded unknown-command answer points to `help` | nothing moved | nothing | CODE `CommandRegistry.resolve`; PURE `CommandRegistryTest` |
 | Confirmation cancelled at any consent tier | no | the action ends before the injected one-shot seam; nothing is sent | unchanged local state | nothing | CODE `ShellActionGuard`; PURE `ShellSocialGateGuardTest`, `ShellTransferIntegrationTest` |
 | Privileged/destructive action in non-TTY (`panic --yes` typed, `courier sweep` not) | no | refused before dispatch; a TTY answer is mandatory where the tier requires it | unchanged local state | nothing | CODE `ShellSocialGateGuard`, `ShellPanicCommands`; PURE `ShellSocialGateGuardTest`, `ShellPanicCommandsTest` |
@@ -1473,7 +1485,7 @@ None changes a shipped contract.
     payload-cap and round-trip escalation rows are CODE and PURE/SIM-HARN. A
     signed JOIN proof, the fold-time authority gate, CLI host pinning and QR
     frame escalation are not recorded from a phone or a second physical phone.
-    The 769-test inventory is historical; the current count is 1,458 (§ top).
+    The 769-test inventory is historical; the current count is 1,476 (§ top).
 19. **The 2026-11-28 security closeout is evidence-bounded.** The §3.17 refusals
     are CODE plus PURE/SIM/HARN; no device walk or security proof is attached.
     A durable pin source is not implemented — persisted rows hold fingerprints,

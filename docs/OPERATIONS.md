@@ -6,8 +6,8 @@
 The historical full-suite count was **778 tests**: 362 protocol + 324 app + 92
 harness in the three-module layout, and the same total in the first four-module
 projection of 362 protocol + 112 core + 212 app + 92 harness. After the security
-closeout wave the last recorded four-module test XML is **1,458 tests**, split as
-463 protocol + 187 core + 257 app + 551 harness, with zero failures, zero errors
+closeout wave the last recorded four-module test XML is **1,476 tests**, split as
+463 protocol + 187 core + 257 app + 569 harness, with zero failures, zero errors
 and zero skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That XML is the current inventory and the projected split
@@ -373,9 +373,8 @@ what can be counted are in §10.2.
    not printed in the no-argument help line. §2.1 is the reference for them.
    The `relay` help line does include the new `--host IP`, whose default is
    loopback.
-5. The README lists `host`, `list` and `get` in a separate planned block, not in
-   its canonical command list. They are specified in §2.5 and are not yet
-   reachable from the binary or its help text.
+5. `host`, `list` and `get` are reachable from the installed binary and are
+   listed in its help; the README summary keeps them in a separate block.
 6. The interactive `flit` shell is an additional local surface installed beside
    `flit-cli`; it adds no flag to any one-shot command. The one-shot list,
    flags, output and exit codes above are unchanged. `parse-qr` and `bt-sim` are
@@ -604,10 +603,12 @@ shell output prints no full 64-hex pin: peer rows and `info` use a 12-character
 fingerprint. Session context is held in memory and secrets are
 cleared when the shell exits; the shell writes no session store file.
 
-**Recorded boundaries.** Relay setup is opt-in and last: it starts no daemon or
-dial, and no relay route is advertised because the harness send path has no
-`relayFor` wiring. Bluetooth radio lives in `:app`, and `bt-sim` is a one-shot
-pipe benchmark, not a radio walk. Shell-local `gates` and `trust` state does not
+**Recorded boundaries.** Relay is opt-in and last. A shell `send --relay
+host:port --token T` now dials a self-hosted pairer through the unchanged one-shot
+client; `relay setup` still starts no daemon and prints fixed guidance, and the
+box-only relay walk uses two processes on one machine, not two phones. Bluetooth
+radio lives in `:app`, and `bt-sim` is a one-shot pipe benchmark, not a radio
+walk. Shell-local `gates` and `trust` state does not
 turn on the host prepare gates, which `DownloadCli.host` hardcodes off. No
 remote part inventory is exposed and `get` is non-resumable. `circle rekey` is
 absent, and peer removal is a boundary (`forget` clears secrets only). No
@@ -879,8 +880,8 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :app
     :app:assembleRelease :harness:installDist
 ```
 
-Projected/last-green inventory: 1,458 tests (463 protocol + 187 core + 257 app +
-551 harness) from the last recorded four-module test XML, with zero failures,
+Projected/last-green inventory: 1,476 tests (463 protocol + 187 core + 257 app +
+569 harness) from the last recorded four-module test XML, with zero failures,
 zero errors and zero skipped cases. The earlier four-module projection (362 +
 112 + 212 + 92) and the three-module split (362 + 324 + 92) are historical, both
 778; the current split adds the security-wave cases. The release assembly is green after the R8 keep-rule fix; no finished-release claim follows from it. CI runs the same task set at
@@ -1149,6 +1150,43 @@ prompt and number-key entry; record PTY availability with the capture, because a
 skip is a recorded boundary and not a green run. This recipe runs on one box and
 adds no row to the device-walk evidence table.
 
+### 6.14 Relay send, host and ticket from the interactive shell
+
+These flows are box-only evidence: one machine runs the pairer and both peers,
+with two `FLIT_HARNESS_HOME` values so the identities differ. No phone-to-phone
+relay walk is recorded.
+
+```bash
+# Receiver and pairer. The receiver prints its 64-hex fingerprint.
+FLIT_HARNESS_HOME=$PWD/r flit-cli relay --port 53318 &
+FLIT_HARNESS_HOME=$PWD/r flit-cli serve --relay 127.0.0.1:53318 --dir ./inbox
+
+# Sender, from the shell. FP is the receiver fingerprint, not an announced value.
+printf 'send <FP> ./shot.jpg --relay 127.0.0.1:53318 --token T --yes\nexit\n' | flit
+
+# Or the same route from the one-shot CLI.
+FLIT_HARNESS_HOME=$PWD/s flit-cli send <FP> ./shot.jpg --relay 127.0.0.1:53318 --token T
+```
+
+`scripts/test-relay-e2e.sh` runs the receiver, pairer and CLI sender in one
+command and checks the landing byte-for-byte. TLS runs inside the paired pipe.
+With no explicit `--host-fp`, the receiver fingerprint is the TLS anchor; an
+announced fingerprint is never promoted to an anchor. The relay is opt-in and
+last and the shell never starts a pairer.
+
+```bash
+printf 'host --dir ./outbox --port 53320 --yes\nhost status\nhost stop\nexit\n' | flit
+printf 'ticket <flit://get?...> --yes\nexit\n' | flit
+printf 'ticket <flit://get?...> --all --yes\nexit\n' | flit
+```
+
+`host` starts a bounded child helper and grants downloads only when explicitly
+started. Its ticket is printed once in full on an interactive terminal; a piped
+session sees the token masked and the fingerprint shortened. `host status`
+reports the helper phase and `host stop` destroys the child, but the server and
+discovery sockets may remain bound until JVM exit. `ticket` runs the one-shot
+`list` command, or `get --all` with `--all`, and never echoes the bearer token.
+
 ## 7. Troubleshooting
 
 | Symptom | What the log says | What it means / what to do |
@@ -1316,11 +1354,10 @@ progress: the prefix is the only progress the sender re-learns via `/partial`.
   host-answer pin have no device walk: they are JVM-pure and in-process
   harness-evidenced only ([TESTING.md](TESTING.md#4-test-inventory-by-module-and-class),
   §4.8).
-- The interactive shell adds no new reachability (§2.6). Relay setup is opt-in
-  and last, starts no daemon or dial, and is not advertised as a working shell
-  relay route because the harness send path has no `relayFor` wiring. Bluetooth
-  radio lives in `:app`, and `bt-sim` is a one-shot pipe benchmark, not a radio
-  walk. Shell-local `gates` and `trust` state does not turn on the host prepare
+- The interactive shell adds relay send to a self-hosted pairer (§2.6) and
+  `host`/`ticket` flows, but adds no new trust: no phone-to-phone relay walk is
+  recorded and no relay is started by the shell. Bluetooth radio lives in
+  `:app`, and `bt-sim` is a one-shot pipe benchmark, not a radio walk. Shell-local `gates` and `trust` state does not turn on the host prepare
   gates, which `DownloadCli.host` hardcodes off. No remote part inventory is
   exposed and `get` is non-resumable. `circle rekey` has no command, help line or
   `CircleRequest` action, and peer removal is a boundary (`forget` clears
