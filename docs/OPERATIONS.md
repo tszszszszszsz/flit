@@ -618,8 +618,10 @@ no device walk is claimed for the shell.
 
 ## 3. Box setup
 
-1. `source env.sh` (or export a Java 21 `JAVA_HOME` yourself). Confirm
-   `java -version` reports 21 — `install-cli.sh` checks this for you.
+1. Building needs a Java 21 JDK: `source env.sh` (or export `JAVA_HOME`
+   yourself). `install-cli.sh` sources the repo pin and checks `java -version`.
+   The installed `flit` and `flit-cli` carry that JDK path, so a fresh terminal
+   can run them without sourcing anything.
 2. Build and install: `./install-cli.sh` (equivalent to
    `./gradlew :harness:installDist :harness:distZip` followed by the guarded
    launcher install). Check with `flit-cli | head -2`; if `~/.local/bin` is not
@@ -1199,7 +1201,7 @@ discovery sockets may remain bound until JVM exit. `ticket` runs the one-shot
 | Sweep finds a peer then it blinks | `sweep … found 1` then row pruned ~30 s later | dial-only peer with no announce; the keeper re-registers every ~15 s and retires after three misses; fixed, update the build |
 | Send fails after peer leaves mid-file | `<reason> — kept, sends when <peer> reappears` | carrier death threw `TransferUnreachable`, the row and spools stay; the hunter re-probes and the flush resumes from the receiver's prefix; do not delete the row |
 | Receiver has a `.part` but no resume | `recv-BAD` then no `recv-resume` after restart | sidecar missing or origin changed (Wi‑Fi IP vs BT MAC): clean full resend, still hash-gated; the final hash decides, not the resume |
-| `flit-cli` refuses to start | `flit-cli needs JDK 21 …` | `source env.sh` or set `JAVA_HOME`; the gate is intentional |
+| `flit`/`flit-cli` refuses to start | `flit needs JDK 21 …` | the installer bakes the repo's JDK 21 path into both launchers, so no `source env.sh` is needed; reinstall with `./install-cli.sh`, or set `JAVA_HOME` explicitly. The gate is intentional |
 | Relay pairing never happens | relay log silent; `relay: … — retry in 2s` on receiver | both peers must be live (no store-and-forward); token must match; address is hand-configured; `relayFor` on for the peer; check `pair cN + cM` lines |
 | Circle refuses a join/sync | `!! join refused: host refused: bad invite\|not-a-member\|wrong circle` | exact host reason is surfaced; re-scan/re-paste the v3 invite; a departed member is refused after rekey |
 | Circle file shows no Open button | card says "Not here yet · no local copy to open" | that SHA-256 is not present locally (a later joiner sees the card but no old bytes); delivery status is sender-local and never gossiped |

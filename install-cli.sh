@@ -30,6 +30,9 @@ done
 # for the installed bin). The repo pins its JDK in env.sh; honor it when the
 # ambient java won't do.
 if [[ -f "$repo/env.sh" ]]; then source "$repo/env.sh"; fi
+# Bake the repo's JDK into both launchers so `flit` works in a fresh terminal
+# without the caller sourcing env.sh first.
+baked_java="${JAVA_HOME:-}"
 # Probe the binary that actually runs. Gradle and the installed launchers honor
 # JAVA_HOME, so a PATH-only probe can pass on java 21 and then run java 11.
 flit_java_bin() {
@@ -72,6 +75,8 @@ chmod +x "$prefix/lib/flit-cli/bin/flit-cli"
 rm -f "$prefix/bin/flit-cli" "$prefix/bin/flit"
 cat > "$prefix/bin/flit-cli" <<'LAUNCHER'
 #!/usr/bin/env bash
+baked_java="__FLIT_BAKED_JAVA__"
+if [[ -z "${JAVA_HOME:-}" && -n "$baked_java" && -x "$baked_java/bin/java" ]]; then export JAVA_HOME="$baked_java"; fi
 if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then java_bin="$JAVA_HOME/bin/java"; else java_bin=java; fi
 jv="$( { command -v "$java_bin" >/dev/null 2>&1 && "$java_bin" -version 2>&1 | head -1; } | sed -nE 's/.*"([0-9]+).*/\1/p')"
 [[ "$jv" =~ ^[0-9]+$ ]] || jv=0
@@ -87,6 +92,8 @@ chmod +x "$prefix/bin/flit-cli"
 # a stdout TTY hint consumed by the shell's theme detection.
 cat > "$prefix/bin/flit" <<'SHELL_LAUNCHER'
 #!/usr/bin/env bash
+baked_java="__FLIT_BAKED_JAVA__"
+if [[ -z "${JAVA_HOME:-}" && -n "$baked_java" && -x "$baked_java/bin/java" ]]; then export JAVA_HOME="$baked_java"; fi
 if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then java_bin="$JAVA_HOME/bin/java"; else java_bin=java; fi
 jv="$( { command -v "$java_bin" >/dev/null 2>&1 && "$java_bin" -version 2>&1 | head -1; } | sed -nE 's/.*"([0-9]+).*/\1/p')"
 [[ "$jv" =~ ^[0-9]+$ ]] || jv=0
@@ -101,6 +108,15 @@ exec "$java_bin" -cp "$here/../lib/flit-cli/lib/*" \
   app.flit.share.harness.FlitShellKt "$@"
 SHELL_LAUNCHER
 chmod +x "$prefix/bin/flit"
+python3 - "$baked_java" "$prefix/bin/flit-cli" "$prefix/bin/flit" <<'PY'
+import sys
+value, *paths = sys.argv[1:]
+for path in paths:
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text.replace("__FLIT_BAKED_JAVA__", value))
+PY
 
 echo "installed: $prefix/bin/flit-cli (one-shot), $prefix/bin/flit (shell) -> $prefix/lib/flit-cli"
 if ! command -v flit-cli >/dev/null 2>&1; then
