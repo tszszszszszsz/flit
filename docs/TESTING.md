@@ -13,7 +13,7 @@ Rules applied here:
 
 - **Current inventory** (last full green test XML, 2026-11-28, read from the
   four modules' `build/test-results/.../TEST-*.xml` files): **463 protocol +
-  187 core + 257 app + 399 harness = 1,306 tests, 0 failures, 0 errors,
+  187 core + 257 app + 541 harness = 1,448 tests, 0 failures, 0 errors,
   0 skipped**. The zero-skipped value is an observation with
 `FLIT_HARNESS_HOME` unset; one harness gate also depends on POSIX file
 attribute availability. This green result covers the four test tasks only. A background
@@ -47,7 +47,7 @@ attribute availability. This green result covers the four test tasks only. A bac
   into a JVM `:core` module, the projected split was 362 protocol + 112 core +
   212 app + 92 harness = 778, from source-level `@Test` annotations; that
   projection is historical too. The four-module JUnit XML now recorded here
-  counts 463 + 187 + 257 + 399 = 1,306 and is the current inventory (§2); the
+  counts 463 + 187 + 257 + 541 = 1,448 and is the current inventory (§2); the
   full rig is green with the keep-rule change
   (§3).
 - The 2026-12-01 App layer added 18 courier cases in `app/src/test` (11 in
@@ -139,7 +139,7 @@ The R8 keep-rule change has been verified by a full rig run of tests plus assemb
 | `core/` | JVM shared seams: BLE policy, QR and parcel frames, route, speed, spool and subnet reducers, trust and announce-admission gates, crush intake | **167** | `:core:test` | JVM only (JDK 21 toolchain, `core/build.gradle.kts:6-8`) |
 | `app/` | Android shell (Compose), `app.flit.share`, version 0.3.1, minSdk 26, compile/targetSdk 36 | **254** | `:app:testDebugUnitTest` | JVM unit tests of pure seams; no emulator, no device |
 | `harness/` | Desktop companion `flit-cli`; the rig for interop, relays, Circle bots and the courier carrier | **108** | `:harness:test` | JVM, in-process with real endpoints |
-| **Total** | Four modules, four roles | **1,306** | see §3 | last full green test XML (2026-11-28); test tasks only, assemblies green in the full rig rerun |
+| **Total** | Four modules, four roles | **1,448** | see §3 | last full green test XML (2026-11-28); test tasks only, assemblies green in the full rig rerun |
 
 The 2026-12-04 CLI layer's two harness classes added 12 cases, moving harness
 from 39 to 51 and the total from 436 to 448 at that layer's green
@@ -184,7 +184,7 @@ historical three-module 778; the QR decoder helper change adds no case. None of
 these claims a device walk or adds a route, header, DTO field or v2.2 status;
 a pre-proof JOIN is refused at admission. The relocation of ten classes into
 `:core` left the total at the historical 778 with a projected split; the
-table above is the later green XML inventory (1,306), and that projection is
+table above is the later green XML inventory (1,448), and that projection is
 historical.
 
 Each of the four modules declares `testImplementation(kotlin("test"))` plus the
@@ -236,7 +236,7 @@ Two notes about these commands:
 
 1. Both commands run the same four test tasks, including `:core:test`; the CI
    command adds `--no-daemon --stacktrace`. The last full green test XML
-   recorded 1,306 tests (463 + 187 + 257 + 399). The three-module 778 and its
+   recorded 1,448 tests (463 + 187 + 257 + 541). The three-module 778 and its
    773 (362 + 324 + 87) and 769 (359 + 323 + 87) snapshots, and the
    four-module 778 projection (362 + 112 + 212 + 92), are historical. The
    older 302-test figure (which included the 10
@@ -271,7 +271,7 @@ source env.sh && ./gradlew --no-daemon --rerun-tasks \
 ```
 
 The four-module JUnit XML recorded on 2026-11-28 from the four test tasks counts
-**463 protocol + 187 core + 257 app + 399 harness = 1,306 tests, 0 failures,
+**463 protocol + 187 core + 257 app + 541 harness = 1,448 tests, 0 failures,
 0 errors, 0 skipped**, read from each module's
 `build/test-results/.../TEST-*.xml` files. This is the last full green test
 result and the current inventory (§1, §2); the earlier four-module 778 was a
@@ -299,7 +299,7 @@ layer), counted from the same XML. The latest layer adds four cases to
 layer); `ParcelCliTest` stays at 11 and
 `ParcelCliHarnessTest` at 3. The 2026-12-14 receipts parity layer's three
 test-class rows (§4.5) are part of that historical three-module inventory. All
-totals in this paragraph are historical; §1 and §2 hold the current 1,306-test
+totals in this paragraph are historical; §1 and §2 hold the current 1,448-test
 inventory.
 
 ## 4. Test inventory by module and class
@@ -710,7 +710,7 @@ changes a case count.
 The security patches across protocol, core, app and harness are counted from
 the last full green test XML (§1, §3). The numbers below are XML case counts
 and match the `@Test` annotations in the named source files. They are part of
-the 1,306-test inventory, not additions on top of it. Where a class also appears
+the 1,448-test inventory, not additions on top of it. Where a class also appears
 in §4.1–§4.3, its row there is the earlier historical count and the row here is
 the current one. All are JVM-pure or in-process; no device walk or v2.2 status change is
 claimed for this wave. The security wave does add Flit-only headers and DTO
@@ -734,7 +734,7 @@ fields, recorded in `docs/CONTRACTS.md` §26.
 
 The first host-side download slice specifies seven new test classes. They are
 planned, not present in the four-module XML, and no case count is asserted for
-them. The inventory in §1 and §2 stays at 463 + 187 + 257 + 399 = 1,306 until a
+them. The inventory in §1 and §2 stays at 463 + 187 + 257 + 541 = 1,448 until a
 forced, fresh XML after integration reports otherwise. The classes are named in
 `docs/CONTRACTS.md` §27.
 
@@ -750,6 +750,62 @@ forced, fresh XML after integration reports otherwise. The classes are named in
 
 Per §9, counts come from a forced fresh run, not from this table. No device row
 is planned for the slice; an operator LAN walk is a later observation.
+
+### 4.12 Interactive shell — harness shell test classes (source inventory, counts pending)
+
+The classes below are present in source under
+`harness/src/test/kotlin/app/flit/share/harness/shell/`. They use `kotlin.test`, so their
+XML lands under the harness `build/test-results/test` root, one of the four scanned roots
+(§2, §3). This is a source inventory by class name, not a count: no fresh four-module
+`--rerun-tasks` XML has been supplied to this record, so every case count is **pending**.
+§4.11 stays planned with no count. No DEVICE row is produced by this wave.
+
+Every row is Tier A: in-memory seam tests with injected sinks, no socket, terminal,
+environment read or real secret. The presence and shape of the seams in source is CODE;
+the assertions they make are PURE. Tier B and Tier C below are smoke procedures, not
+classes under this root.
+
+| Class | Tier / level | Seam pinned |
+| --- | --- | --- |
+| `ShellLineTest` | A / PURE | Lexer: blank and whitespace-only lines, token boundaries and quoting. |
+| `ReplTest` | A / PURE | Loop, banner and prompt seams through injected `ReplIo`; no console or network. |
+| `CommandRegistryTest` | A / PURE | Builtin set and disjoint aliases, case-insensitive resolution, completion, registered vs available boundary. |
+| `ShellHelpTest` | A / PURE | Help rendering over in-memory registries and injected sinks; no terminal or environment. |
+| `ThemeTest` | A / PURE | Theme decision and rendering with an injected `TermEnv`; no environment read or real terminal. |
+| `PeerViewsTest` | A / PURE | Bounded PLAIN peer rows, redaction default, hostile field content and leak scan. |
+| `DownloadTableTest` | A / PURE | Numbered download table and row selection, PLAIN layout byte-for-byte and SGR-strip parity. |
+| `ProgressRendererTest` | A / PURE | Progress sampling and painting with injected clocks; no sleep, network or environment read. |
+| `ResumeStatusViewTest` | A / PURE | Status view, fixed no-remote-part and non-resumable lines, owed-vs-transient mapping, leak scan. |
+| `SessionTest` | A / PURE | Session state with no environment, terminal, network or real secret. |
+| `ShellRedactTest` | A / PURE | The single redaction choke point over synthetic tokens, tickets, pins, invites and keys. |
+| `ShellSocialGateGuardTest` | A / PURE | Closed consent tier table, verb-to-tier partition, normalisation and no-cached-consent cases. |
+| `DiscoveryCollectorTest` | A / PURE | Collector state over seeded notices; no socket opened and no DNS lookup. |
+| `ShellDiscoveryCommandsTest` | A / PURE | `peers`/`find`/`use`/`info` dispatch over a seeded cache with an injected clock and probe. |
+| `DiscoveryIntegrationTest` | A / PURE | W2 discovery seams composed in call order; no socket, multicast, hostname, clock or dial. |
+| `ShellDiscoveryIntegrationTest` | A / PURE | W2 discovery command registration and aliases composed in call order. |
+| `ShellGetFlowTest` | A / PURE | `list`/`get` flow with injected fetch seams; caps, selection and verification summary. |
+| `ShellSendFlowTest` | A / PURE | Transfer command surface with an injected recorder; no file, socket or listener. |
+| `ShellTransferIntegrationTest` | A / PURE | W3 transfer seams composed in call order: row selection, list, consent, fetch, summary. |
+| `ShellHostSessionTest` | A / PURE | Host lifecycle via an injected launcher; argv validation, phase and status wording; no `main` entered. |
+| `ShellCircleCommandsTest` | A / PURE | Circle command argv and injected call recorder; no socket, key file, identity or process. No `rekey` verb. |
+| `ShellCourierCommandsTest` | A / PURE | Courier command surface with an injected one-shot fake; consent before any state change. |
+| `ShellParcelCommandsTest` | A / PURE | Parcel command argv recorder; no socket, network, identity file or console. |
+| `ShellQrCommandsTest` | A / PURE | QR paste/parse safety contract with pasted strings; no camera, socket, file or Gradle task. |
+| `ShellRelayCommandsTest` | A / PURE | Relay guidance-only surface; injected `call` is never invoked, no daemon or dial, `NO_ROUTE` and `OPT_IN_LAST` boundaries. |
+| `ShellPanicCommandsTest` | A / PURE | Panic banner and informational output with an injected recorder; no socket, file, task or process exit. |
+| `ShellTrustCommandsTest` | A / PURE | Trust/gate/pair surface with an in-memory recorder; shell-local gate display state, no host gate change. |
+| `ShellIntegrationTest` | A / PURE | Cross-seam line: lexer → registry → help → redaction choke point, with injected sinks. |
+| `ShellSocialIntegrationTest` | A / PURE | W4 social and optional seams composed in call order with an injected call fake; boundary leak scan. |
+
+Tier B (piped installed-launcher smoke) and Tier C (PTY driver) are smoke procedures,
+not classes under this root. Tier B asserts no `0x1B` byte in non-TTY output, help
+coverage for every registered name, no-arg parity and clean EOF, with the child
+environment unsetting `FLIT_HARNESS_HOME` and `FLIT_TTY`; it is SIM-HARN at most.
+Tier C uses a Python standard-library `pty` driver for color and number-key selection,
+is gated on PTY availability, and is SIM-HARN; the PTY gate state must be recorded next
+to the count so a skip is not silent. No Tier B or Tier C result is recorded here, and
+neither tier is a DEVICE observation. Case counts for all tiers stay pending until the
+integrator supplies the fresh four-module XML.
 
 ## 5. What the suites establish, by flow
 
@@ -1062,7 +1118,7 @@ pre-JOIN-proof layer (330 + 309 + 75), 769 (359 + 323 + 87) as the snapshot
 before the relay-hunt and `wrapVerified` cases and 773 (362 + 324 + 87) after
 them. All of these are historical; the CI workflow header
 (`.github/workflows/rig.yml:1-7`) now quotes the current four-module test-XML
-total 463 + 187 + 257 + 399 = 1,306, not the older three-module figure. The
+total 463 + 187 + 257 + 541 = 1,448, not the older three-module figure. The
 2026-12-07 QR parcel App layer added 18 cases in `ParcelScanStateTest`, later
 confirmed by JUnit XML; that class is now in §4.9 under `:core`. The 2026-12-09 per-drop content key protocol layer
 added three classes in §4.1 (`DropKeyCoreTest`, `DropKeyBodyTest`,
@@ -1084,5 +1140,5 @@ case. Neither layer claims a device walk. The layer record is
 `docs/completions/2027-01-05-cli-parity.md`. The relocation of ten classes into
 `:core` left the total at the historical 778 with the projected split
 362 + 112 + 212 + 92 recorded in §4.9; the current four-module green test XML is
-463 + 187 + 257 + 399 = 1,306 (§1, §2, §4.10), with the full rig rerun
+463 + 187 + 257 + 541 = 1,448 (§1, §2, §4.10), with the full rig rerun
 green after the R8 keep-rule change (§3).

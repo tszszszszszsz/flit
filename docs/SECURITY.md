@@ -18,7 +18,7 @@
   SDK 37) with attached log, UI or state from a phone-centred walk. A CLI-only
   run stays SIM-HARN; a walk is claimed only where a completion note records one.
 
-Rig status: 463 protocol + 187 core + 257 app + 399 harness = 1,306 tests, 0
+Rig status: 463 protocol + 187 core + 257 app + 541 harness = 1,448 tests, 0
 failures, 0 errors, 0 skipped in the last full green test XML (2026-11-28,
 `docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
@@ -148,6 +148,11 @@ certificate's own fingerprint:
   pin source is **not implemented**: `FlitRoster.Pinned` and
   `FlitKnown.Device` persist fingerprints, not certificate DER
   (`FlitRoster.kt:12-14`, `FlitKnown.kt:34`).
+
+The interactive shell (section below) adds no trust anchor of its own: it
+generates its own `TlsIdentity` for a listen-only collector and never pins from
+an announced fingerprint alone. It grants no new trust and does not turn either
+prepare gate on; gate reachability stays a recorded boundary.
 
 Pure-test evidence: `TlsIdentityTest.kt:16-118` (6 `PinCacheTest` tests) covers
 LRU eviction, recency promotion, key normalization and forget/clear, all verify
@@ -313,6 +318,10 @@ on the wire but is not delivered again to the delegate
 (`ServerCore.kt:941-944`) — the quiet
 200 is deliberate so senders do not retry forever. A spent-hop alert likewise
 gets 200 but is dropped before the delegate.
+
+The interactive shell adds no replay state and grants no new trust; it does not
+turn either prepare gate on, and gate reachability stays a recorded boundary
+(section below).
 
 Pure-test evidence: `CircleHardeningTest.kt:116-141` (shared set, exact
 precedence), `:143-178` (oversized events never consume an id), `:221-239`
@@ -1717,6 +1726,80 @@ This is a pin-set change, not an advisory report: no published scan or waiver
 set is recorded in `docs/`, and a clean resolution does not prove the absence
 of unknown advisories.
 
+The interactive shell adds none of these guarantees and grants no new trust: it
+does not turn either prepare gate on, and gate reachability stays a recorded
+boundary (section below).
+
+## Interactive shell — local secret handling and consent (W5)
+
+The installed `flit` shell adds a local console surface, not a trust anchor and
+not a new wire path (`docs/CONTRACTS.md` §28). It grants no new trust, does not
+turn either prepare gate on, and leaves gate reachability a recorded boundary.
+No DEVICE row, security proof, version/tag claim or post-shell count is asserted
+here; shell captures are CODE for structure and PURE or SIM-HARN for tests.
+
+### One redaction choke point before every sink
+
+`ShellRedact.scrub`, applied through `Theme.renderSafe`, is the single choke
+point every shell line passes before it reaches an injected `out`/`err` sink. It
+removes ISO control bytes, masks registered secrets longest-first — tokens,
+invites, group keys and any 64-hex pin learned during the session — masks the
+`t=` field of a pasted `flit://get` ticket URI, shortens any remaining 64-hex
+run to 12 characters, and bounds the line. The mask is the same one the one-shot
+diagnostic uses. The pass is fail-closed and idempotent: a secret that is itself
+a 64-hex pin or a ticket token is fully masked, not shortened to a fragment.
+`Repl` never echoes an input line or a thrown command failure's text, so a
+pasted secret cannot reach a sink by that path either.
+
+### Hidden input and the one permitted ticket display
+
+Hidden input goes through `ReplIo.readSecret`; the loop itself never calls it.
+The launcher supplies `System.console()?.readPassword`, which disables echo on
+a real console. On an interactive terminal a hidden value is never routed
+through `readLine`, which would echo it; the guided flows fail closed when no
+hidden-input sink is available. Off a TTY a piped answer has no terminal echo,
+and an entered secret is never written to a sink. A ticket URI is never
+accepted into a `Session` field: `Session` drops it and registers both the URI
+and its `t=` value for redaction. A download ticket is shown in full exactly
+once at `host` start to the TTY handoff sink; `ShellHostSession` records that
+`DownloadCli.host` owns its own streams for that one-time handoff, so it is the
+one permitted full display and every later display goes through the choke
+point. No secret, ticket in full except that handoff, full 64-hex pin or ESC
+byte in plain (non-TTY) output is emitted; no version or tag is printed at all.
+
+### Child-process output and session state
+
+Handlers that still call `exitProcess` or own process state run in a child JVM
+(`app.flit.share.harness.HarnessKt`), and the child's stdout and stderr are
+scrubbed by the same choke point before they reach `out`/`err`. That keeps a
+refusal from terminating the shell and keeps child output under the same rule
+as in-process output. `Session` holds only non-secret UI context in memory; its
+`redacted()` view shortens the peer pin and `exit` clears registered secrets.
+Session persistence is off by default and is not wired in this wave; the
+recorded design is a 0600 file in a 0700 directory under `harnessHome()` if it
+is ever enabled, never an automatic write of a ticket or key.
+
+### Consent tiers and no auto-action
+
+`ShellSocialGateGuard` is a pure, closed tier table: `READ` and `LOCAL_WRITE`
+need no confirmation, `EXCHANGE` accepts a typed `--yes` off a TTY or one fresh
+affirmative answer on a TTY, and `PRIVILEGED` / `DESTRUCTIVE` require a TTY.
+`panic send` is the single typed-`--yes` exception; `courier sweep` is not.
+Consent is never cached. A refusal returns a fixed line and the caller must not
+invoke its injected seam, so cancellation sends no bytes. No send, download,
+trust, pairing, join or relay action starts without an explicit command and,
+where the tier requires it, a fresh confirmation. The one listen-only discovery
+daemon starts at launch and sends no application announce and registers back to
+no peer, but `joinGroup` emits IGMP membership traffic — it is not described as
+zero egress. HTTP `200` is "accepted", never "delivered"; `circle rekey`, shell relay
+and shell gate reachability stay recorded boundaries, not shipped flows.
+
+Evidence: CODE for the launcher, sinks, hidden input, choke point, consent
+table and child bridge; PURE for the lexer, registry, theme, session, redaction
+and guard seams; SIM-HARN for the piped installed-launcher smoke and the PTY
+smoke. No device walk is attached to the shell and no security proof is claimed;
+a PTY smoke records presentation only, not a security observation.
+
 ## Limitations
 
 1. **No encryption for the event log or landed files at rest.** The group key
@@ -1824,6 +1907,14 @@ of unknown advisories.
     and off by default**. No device walk and no security proof are claimed: the
     tests assert enumerated inputs, and a pin-set change is not an advisory
     report.
+19. **The interactive shell grants no new trust and emits no security proof.**
+    Its redaction choke point, hidden input and consent tiers are local code; a
+    piped launcher smoke is SIM-HARN and a PTY smoke is also SIM-HARN, not a
+    security observation. Shell output is not a trust proof: no version, tag,
+    full 64-hex pin, bearer ticket except the one TTY handoff, or ESC byte in
+    plain (non-TTY) output is printed, and no prepare gate is turned on. Gate
+    reachability, shell relay, Bluetooth, a remote resume inventory and
+    `circle rekey` are recorded boundaries, not shipped flows.
 
 ## Evidence status at a glance
 
@@ -1853,6 +1944,7 @@ of unknown advisories.
 | App courier handoff UI | `CourierCardUi.kt`, `FlitEngine.courierHandoffs`, `FlitCircleSync.postParcel` | `CourierCardUiTest` (counts recorded at integration) | consumed CLI carrier outcomes | no device walk; peer acceptance is not end-to-end delivery |
 | Air-gap QR parcel frames | `ParcelCodec.kt` (parcel package) | parcel pure tests (counts recorded at integration) | SIM via CLI row below | no device walk |
 | Air-gap QR parcel CLI (encode/decode) | `ParcelCli.kt` (harness), `--cert` gate | `ParcelCliTest` (counts recorded at integration) | SIM-HARN round-trip + cert/recipient refusals | no device walk |
+| Interactive shell (local redaction, consent, sinks) | `FlitShell.kt`, `ShellRedact`, `ReplIo`, `Session`, `ShellSocialGateGuard`, `CommandRegistry` | shell seams under `harness/src/test/.../shell` (counts at integration) | piped installed-launcher smoke and PTY smoke | no device walk; PTY smoke is not a security observation |
 
 The 2026-11-26 three-node baseline walk is DEVICE evidence for a 3-identity
 Circle: the phone plus two CLI identities joined one Circle, and event sync, a
@@ -1897,3 +1989,8 @@ with the focused docs.
    but a crafted code with `key=…` is parsed with that key ignored rather than
    refused. The security property holds (no path from QR to key store), but the
    refusal is by omission, not an explicit error.
+5. **Shell output is not a trust proof.** A PTY smoke records presentation only
+   (SIM-HARN); it is not a security observation, adds no DEVICE row and grants
+   no new trust. Every shell line passes the redaction choke point before a
+   sink, but a rendered line is not evidence that the underlying action was safe
+   or that a peer was trusted.

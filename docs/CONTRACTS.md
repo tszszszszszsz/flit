@@ -14,6 +14,12 @@ Sources, in order of authority for a contract question:
 3. The focused docs already in `docs/`: `transport-bluetooth.md`,
    `bluetooth-carrier.md`, `circle.md`, `qr-only-and-panic.md`, `milestone-e.md`,
    `milestone-{a,c,d}.md`, `open-file-and-sharing-restore.md`, `README.md`.
+4. For the interactive shell only: `harness/src/main/kotlin/app/flit/share/harness/`
+   (`FlitShell.kt` and the `shell/` package) and `install-cli.sh`. These are the
+   sources of record for the installed `flit` launcher, the command registry,
+   the injected sinks, the redaction choke point and the consent tiers. They are
+   local console and dispatch facts; they define no route, header, DTO field,
+   status value or wire byte (§28).
 
 ## 1. Exact constants and route strings
 
@@ -367,6 +373,13 @@ with the code that enforces each:
    `v=2` adds `mac`, `relay`, `token` and always writes `tls`; `v=3` adds
    `circle` and `invite`, omits blank hints, and never emits a key parameter
    (`Qr.kt:58-81,95-137`). A v1/v2 code still parses byte-for-byte.
+
+The interactive shell (§28) is local-only and adds nothing to this wire
+discipline. It dispatches the unchanged one-shot commands through a child JVM,
+uses the same protocol client and reads no new wire surface: no route string,
+header, DTO field, status value or byte is added or re-typed, and the one-shot
+`flit-cli` argument grammar stays as it was. No additive wire argument is
+needed because the shell introduces none.
 
 ### 4.1 Canonical bytes and signature algorithm
 
@@ -880,10 +893,11 @@ trust and replay reasoning in [Security](SECURITY.md).
 | **Pure-test JVM** | Canonical/sign/verify for panic and Circle, forged-author rejection, replay and dedup windows, Lamport convergence, both `Content-Range` spellings, restart probe/attach, failed-chunk-then-resume, relay pairing/isolation/token, DTO and `LinkServer` parity over the in-memory duplex pipe through the real hand-HTTP + TLS stack; JOIN proof framing, bucket tolerance and refusal precedence, the `CircleAuthority.foldable` truth table, and the app receive-side fold gate. The 2026-11-28 wave adds prepare cert/signature binding (`TrustGateTest`, `ProtocolRefusalTest`, `PeerIdentityPinTest`), sender TLS peer pinning, panic hop-0 origin binding, digest-keyed JOIN single-use and replay saturation (`ReplayBoundaryTest`), role/kick/rekey authority, relay token backoff and caps, announce admission (`AnnounceAdmissionTest`, `UdpDiscoveryTest`), keyed landing names and gzip intake caps (`FlitCrushTest`). |
 | **Harness/sim** | `flit-cli relay` pairs a real 3 MB protocol send hash-exact with TLS inside the pipe; wrong token refused; unpaired subscription times out; dead dial surfaces `TransferUnreachable`. Two in-process TLS Circle nodes sync message, poll re-vote, file drop and kick/rekey; `bt-sim` runs the production client over the pipe carrier. The CLI host gate refuses unauthorised REKEY and same-batch hand-off keys and pins the signed answer with `--host-fp`. |
 | **On-device** | Panic QR-v2 pairing and one-phone↔box banner exchange; relay dial/subscribe with a 200 MiB camera shot and a 300 MiB mid-body relay kill resuming hash-exact from the exact prefix; Circle two-node join/message/leave and phone-as-host; the 2026-11-26 three-node baseline walk, which is DEVICE evidence for a 3-identity Circle (phone plus two CLI identities); file-drop landing hash-exact; QR v3 tap-to-join. |
-| **Not verified** | A real phone-to-phone RFCOMM transfer (no second phone; bench box has no Bluetooth adapter); a Circle mesh larger than three identities; multi-hop panic forwarding on real devices; Wi-Fi Aware (feature absent on the rig phone). General multi-peer outbound phone→host Circle fan-out is test-evidenced with an injected carrier; the single-peer phone→CLI case has a narrow DEVICE row at `docs/TESTING.md` §6. No device walk is attached to the JOIN proof, the fold-time authority gate, the CLI host pin or any 2026-11-28 security-wave gate. A durable pin source is not implemented, replay state is process-local, and trust gates stay opt-in and off by default; none of these observations is a security proof. |
+| **Interactive shell (local)** | CODE for the installed launcher, registry, injected sinks, hidden input, redaction choke point, consent tiers and the child-process one-shot bridge (§28); PURE for the lexer/registry/theme/session/redaction seams; SIM-HARN for the piped installed-launcher and PTY smokes. No device walk is attached to the shell and no security proof is claimed. |
+| **Not verified** | A real phone-to-phone RFCOMM transfer (no second phone; bench box has no Bluetooth adapter); a Circle mesh larger than three identities; multi-hop panic forwarding on real devices; Wi-Fi Aware (feature absent on the rig phone). General multi-peer outbound phone→host Circle fan-out is test-evidenced with an injected carrier; the single-peer phone→CLI case has a narrow DEVICE row at `docs/TESTING.md` §6. No device walk is attached to the JOIN proof, the fold-time authority gate, the CLI host pin or any 2026-11-28 security-wave gate. A durable pin source is not implemented, replay state is process-local, and trust gates stay opt-in and off by default; none of these observations is a security proof. No device walk is attached to the interactive shell; a PTY smoke is SIM-HARN and is not a security observation (§28). |
 
 The last full green JUnit XML records 463 protocol + 187 core + 257 app + 117
-harness = 1,306 tests with zero failures, zero errors and zero skipped
+harness = 1,448 tests with zero failures, zero errors and zero skipped
 (`docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That result covers the four test tasks only; the full rig rerun, including `:app:assembleDebug`, `:app:assembleRelease`,
@@ -2766,7 +2780,7 @@ stock LocalSend v2.2 peer sees the same bytes it saw before the move (§2, §4).
 
 At the 2027-01-11 layer the 112 core and 212 app figures were source-inventory
 projections. The current four-module JUnit XML records 463 protocol + 187 core
-+ 257 app + 399 harness = 1,306 tests with zero failures, zero errors and zero
++ 257 app + 541 harness = 1,448 tests with zero failures, zero errors and zero
 skipped (`docs/TESTING.md` §1).
 
 CODE covers the source-level facts: the JVM-only module in the build, the ten
@@ -2813,7 +2827,7 @@ slice is a PC host: `flit-cli host` serves a bounded, opt-in folder over the
 existing Flit wire; `flit-cli list` and `flit-cli get` fetch from it. Phone
 hosting is a later slice. At this record the slice is planned and in
 implementation, not shipped: no source, route registration, test result or
-assembly for it has been integrated or verified. The 1,306-test inventory (§10)
+assembly for it has been integrated or verified. The 1,448-test inventory (§10)
 is the last recorded four-module XML and predates the slice. No `v0.3.2`
 release is assembled by it.
 
@@ -2965,7 +2979,7 @@ invoked only after both checks pass.
 
 ### 27.6 Planned test classes
 
-Seven new classes are specified; none is in the 1,306-test inventory yet, and no
+Seven new classes are specified; none is in the 1,448-test inventory yet, and no
 case count is asserted until a fresh JUnit XML exists after integration.
 
 | Module | Class | Pins |
@@ -2982,6 +2996,153 @@ case count is asserted until a fresh JUnit XML exists after integration.
 
 Planning status only. No compile, `:protocol:test :core:test :harness:test` run,
 full rig run, assembly, device walk or release for this slice is recorded here.
-Counts stay at 463 + 187 + 257 + 399 = 1,306 (§10); the new classes add no count
+Counts stay at 463 + 187 + 257 + 541 = 1,448 (§10); the new classes add no count
 until a fresh XML after integration. No security proof is claimed. The v2.2
 wire stays byte-for-byte unchanged.
+
+## 28. Interactive shell contract — launcher, injected sinks and boundaries
+
+This section records the local contract of the installed `flit` shell. It is
+source shape and boundary, not a wire extension: no route, header, DTO field,
+status value or byte is added (§4). Shell-only captures stay CODE, PURE or
+SIM-HARN; no DEVICE row, security proof, version/tag claim or post-shell count
+is asserted here. A count may be written only from a fresh four-module
+`--rerun-tasks` XML (§10).
+
+### 28.1 Launcher and terminal probe
+
+`install-cli.sh` installs one JDK 21 gate and two guarded launchers under one
+library tree: `flit-cli` (one-shot) and `flit` (interactive shell). With no
+arguments `flit` calls `app.flit.share.harness.FlitShellKt.main`; with any
+argument it delegates to the unchanged one-shot facade
+`app.flit.share.harness.HarnessKt.main`. The launcher probes stdout with
+`[[ -t 1 ]]` and exports `FLIT_TTY`. `Theme.decide` treats a present `FLIT_TTY`
+as authoritative, including an explicit negative value; when it is unset, a
+`/proc/self/fd/1` symlink target beginning `/dev/pts/`, `/dev/tty` or equal to
+`/dev/console` grants interactivity. If both signals are missing the result is
+`PLAIN`, never `System.console()`. A non-empty `NO_COLOR`, `TERM=dumb` or an
+unknown `TERM` disables color; numbered selection and number-key entry are the
+reachable selectors, and arrow-key raw-mode selectors are parked.
+
+The greeting and prompt name only the CLI and `help` / `exit`. A command status
+is an `Int`, never a version. No shell line prints a version, a tag, a full
+64-hex fingerprint or an ESC byte in plain (non-TTY) output; in color mode SGR
+bytes are emitted only through the fixed theme table.
+
+### 28.2 Injected sinks, hidden input and the one redaction choke point
+
+`ReplIo` is the single I/O boundary: `readLine`, `out`, `err` and an optional
+`readSecret`. The loop owns line reading, prompting, exit and status only; every
+command receives the same sinks and cannot write around them. EOF ends the loop
+with status `0`, and any thrown command failure is reported as a fixed line
+without echoing the input.
+
+Hidden input goes through `ReplIo.readSecret`, not a global console call in the
+loop. The launcher supplies `System.console()?.readPassword`, which disables
+echo when a real console exists. On an interactive terminal a hidden value is
+never routed through `readLine`, which would echo it; the guided flows fail
+closed when no hidden-input sink is available. Off a TTY a piped answer has no
+terminal echo, and an entered secret is never written to either sink. A ticket
+URI is never accepted into a session field: `Session` drops it and registers
+both the URI and its `t=` value for output redaction.
+
+The one redaction choke point is `ShellRedact.scrub`, applied through
+`Theme.renderSafe` before every sink. It removes ISO control bytes first, masks
+registered secrets longest-first (tokens, invites, group keys, pins learned
+during the session), masks the `t=` field of a pasted `flit://get` ticket URI,
+then shortens any remaining 64-hex run to 12 characters, and bounds the result.
+It is fail-closed and idempotent. `Session.redacted()` is the safe view for
+display: the stored 64-hex peer pin is shortened by default, and `exit` clears
+registered secrets. A download ticket is shown in full exactly once at `host`
+start to the TTY handoff sink; every later display uses the redacted form.
+`ShellHostSession` records that `DownloadCli.host` owns its own streams for that
+one-time handoff, so the handoff sink is the one permitted full-ticket display
+and any further display goes through the choke point. Subprocess stdout and
+stderr from the child-process bridge pass through the same choke point before
+reaching `out`/`err` (§28.5).
+
+### 28.3 Registry, session and selection
+
+`CommandRegistry` is the canonical registry API: `resolve` (case-insensitive
+name or alias, canonical name wins a collision), `all` (all specs including
+recorded boundaries, registration order), `available` (executable specs only),
+and `completions` (sorted distinct names and aliases; boundaries included so
+help and completion agree). The planned `stopAll` hook has no wiring in this
+wave and stays a recorded boundary. A spec with `available = false` is
+explainable but not an executable route.
+
+`SessionState.lastList` is `List<ListRow>` with an opaque `id`, a `name`, a
+`size` and a `sha256` digest, stored in printed order. The `id` is the opaque
+token printed by `list`, never a row number, path or peer-supplied selector.
+Row selection is 1-based into `lastList`, so `get 1` picks `lastList[0]`;
+`--id` uses the opaque id. `Session.observe` takes a bounded patch,
+`applyDefaults` injects only fixed `--host-fp` / `--dest` / `--port` / `--circle`
+pairs (never a positional token, action, consent flag or known secret), and
+every value is revalidated fail-closed. `forget` is a secret-clear builtin, not
+a peer-row verb; peer removal is a recorded boundary.
+
+### 28.4 Consent tiers and opt-in gates
+
+`ShellSocialGateGuard` is a pure policy seam with a closed tier table. `READ`
+and `LOCAL_WRITE` need no confirmation; `EXCHANGE` accepts a typed `--yes` off a
+TTY and one fresh affirmative answer on a TTY; `PRIVILEGED` and `DESTRUCTIVE`
+require a TTY. The one recorded exception is `panic send`, which accepts a
+typed `--yes`; `courier sweep` deliberately does not. Every registered verb is
+in exactly one tier and consent is never cached. A refusal emits a fixed line
+and the caller must not invoke its injected seam, so cancellation sends no
+bytes. `circle rekey` has no verb, usage line or `CircleRequest` action and is a
+recorded boundary; rotation is host-side on departure.
+
+The prepare trust gates, QR-only and Trusted-senders-only stay opt-in and off by
+default. `DownloadCli.host` hardcodes its prepare gates off, so enabling
+`onlyTrusted` or `qrOnly` from the shell is a recorded boundary unless
+`hostServe` is extended with gate config and rosters; both gates on require the
+same fingerprint in both rosters. `shell gates` changes shell-local view state
+only and does not turn a host prepare gate on. Relay is opt-in and last, and the
+shell grants no new trust.
+
+### 28.5 Child-process one-shot bridge and no auto-action
+
+One-shot handlers that call `exitProcess` or own process state are reached only
+through a child JVM. `runOneShot` starts
+`java -cp <classpath> app.flit.share.harness.HarnessKt <argv>` with stdout and
+stderr read separately, waits for the exit code, and routes both streams through
+`ShellRedact.scrub` before `out`/`err`. This keeps `exitProcess` inside the
+child so a refusal cannot terminate the shell. Guided `send` builds `--pin` as
+an offer code (appended as `?pin=` by the one-shot, not verified by the harness
+receiver) and `--host-fp` as the TLS anchor (`expectServerFp`); the two are
+distinct, and "pairing code" means a `flit://` QR URI only. A guided `get` sets
+its pin from the session anchor or ticket and writes to `.<name>.part` before a
+`CREATE_NEW` move; it is non-resumable.
+
+No send, download, trust, pairing, join or relay action starts without an
+explicit command and, where the tier requires it, a fresh confirmation.
+Discovery is one listen-only daemon per session, started once at launch and
+stopped at `exit`; it sends no application announce and registers back to no
+peer, but
+`joinGroup` emits IGMP membership traffic, so it is not described as zero
+egress. HTTP `200` is "accepted", never "delivered". An `exit` or EOF ends the
+loop and the collector; the launcher calls `exitProcess` only after the loop
+returns a non-zero status.
+
+### 28.6 Recorded boundaries and claim boundary
+
+The following are recorded, not advertised as working shell flows:
+
+- Bluetooth radio lives in `:app`; the shell sees no radio path and announces no
+  Bluetooth route.
+- Relay has no `relayFor` wiring in the harness send path; setup prints fixed
+  guidance and starts no daemon or dial. Relay stays opt-in and last.
+- `DownloadCli.host` hardcodes prepare gates off, so shell `onlyTrusted` /
+  `qrOnly` is a boundary (§28.4), and shell `gates` state is not a host gate.
+- No remote part list is exposed by the shell; parts exist server-side in
+  `PartRegistry`, and `get` is non-resumable.
+- `circle rekey` has no command, usage line or action; `parse-qr` and `bt-sim`
+  are one-shot-only boundaries (`parse-qr` raw output is not routed through the
+  shell redactor, and `bt-sim` calls `exitProcess`).
+- Arrow-key selectors are parked; numbered selection and number-key entry are
+  the reachable selectors. Peer removal is a boundary and `forget` only clears
+  secrets.
+- No version or tag is printed from shell output; no secret, ticket in full
+  except the one TTY handoff display, full 64-hex pin or ESC byte in plain
+  output is emitted. No security proof is claimed for any shell observation.

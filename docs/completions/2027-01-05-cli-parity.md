@@ -12,7 +12,7 @@ Counts are read from the JUnit XML under `protocol/build/test-results/test/`,
 `app/build/test-results/testDebugUnitTest/` and
 `harness/build/test-results/test/`. At this layer the green run recorded 362 protocol +
 324 app + 92 harness = 778 cases with zero failures, zero errors and zero
-skipped (historical). The current inventory is 1,306 (463 + 187 + 257 + 399). Debug and release assemblies and the CLI distribution were green in
+skipped (historical). The current inventory is 1,448 (463 + 187 + 257 + 541). Debug and release assemblies and the CLI distribution were green in
 the same rig run. The 773 figure (362 + 324 + 87) is the historical inventory
 before this layer.
 

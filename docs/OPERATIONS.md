@@ -6,8 +6,8 @@
 The historical full-suite count was **778 tests**: 362 protocol + 324 app + 92
 harness in the three-module layout, and the same total in the first four-module
 projection of 362 protocol + 112 core + 212 app + 92 harness. After the security
-closeout wave the last recorded four-module test XML is **1,306 tests**, split as
-463 protocol + 187 core + 257 app + 399 harness, with zero failures, zero errors
+closeout wave the last recorded four-module test XML is **1,448 tests**, split as
+463 protocol + 187 core + 257 app + 541 harness, with zero failures, zero errors
 and zero skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That XML is the current inventory and the projected split
@@ -74,6 +74,13 @@ via `install-cli.sh`. The installer also accepts a CI zip:
 `--prefix DIR`. It gates both build and launch on Java 21 with one readable line
 (`flit-cli needs JDK 21 … set JAVA_HOME or put java 21 first on PATH`) rather
 than a JVM class-file stack trace (install-cli.sh:1-70).
+
+`install-cli.sh` also installs a second launcher, `flit`, into `$prefix/bin`
+beside `flit-cli` (install-cli.sh:62-93). Both launchers share the one JDK 21
+gate at build and launch time. `flit-cli` execs the unchanged one-shot binary;
+`flit` execs `app.flit.share.harness.FlitShellKt` from the same installed tree.
+The shell is documented in §2.6. No new Gradle module or dependency is added,
+and the one-shot command list is unchanged.
 
 ## 2. `flit-cli` reference
 
@@ -369,6 +376,10 @@ what can be counted are in §10.2.
 5. The README lists `host`, `list` and `get` in a separate planned block, not in
    its canonical command list. They are specified in §2.5 and are not yet
    reachable from the binary or its help text.
+6. The interactive `flit` shell is an additional local surface installed beside
+   `flit-cli`; it adds no flag to any one-shot command. The one-shot list,
+   flags, output and exit codes above are unchanged. `parse-qr` and `bt-sim` are
+   one-shot-only and appear in shell help as recorded boundaries (§2.6).
 
 ### 2.4 Courier command reference
 
@@ -492,6 +503,117 @@ Verification required after integration: the three commands appear in
 printed token matches the accepted token, the printed URL is on-LAN, a wrong
 token is refused with the specified status, and the exit codes above hold in a
 fresh rig run.
+
+### 2.6 Interactive `flit` shell
+
+**Entry point and the one-shot boundary.** `install-cli.sh` writes two
+launchers into `$prefix/bin` from the same installed tree: `flit-cli` and
+`flit` (install-cli.sh:62-93). Both use one JDK 21 gate at build and launch,
+with one readable line when the ambient `java` is older than 21. The `flit-cli`
+launcher execs the unchanged one-shot distribution binary. The `flit` launcher
+execs `app.flit.share.harness.FlitShellKt` with the same classpath
+(install-cli.sh:76-90). With any arguments, `flit <args>` calls the unchanged
+one-shot entry through its compiled `HarnessKt.main` facade, so the one-shot
+command list, flags, output and exit codes in §2.1 and §2.2 are the same as
+`flit-cli <args>`. With no arguments, `flit` starts the interactive shell. No
+flag is added to any one-shot command and no wire surface changes.
+
+**Launch, piped stdin and EOF.** The shell reads stdin with one reader for the
+whole session and writes only through injected stdout and stderr sinks. On
+launch it starts one listen-only discovery daemon and prints a greeting whose
+first line names `flit`, `help` and `exit`, with a second line pointing to
+`help`. A prompt follows on a terminal. The prompt is printed only when stdout
+is a terminal; with piped stdin
+or redirected stdout it is empty. A piped session prints the greeting, reads
+lines until EOF and returns with status 0, so `printf '' | flit` prints the
+greeting and exits. Blank lines, comment lines and over-long lines produce no
+dispatch. An unknown first token yields a fixed `command unavailable in the
+shell` line and is never echoed, since a pasted token may be a secret. A command
+failure yields a fixed `command failed` line and returns to the prompt; one bad
+command does not end the session. `exit` (or `q`/`quit`, or EOF) stops the
+discovery collector and any managed jobs before the launcher returns.
+
+**TTY signal and colour.** The launcher exports `FLIT_TTY` from a stdout TTY
+probe: `1` when stdout is a terminal, otherwise `0` (install-cli.sh:86). When
+set, `FLIT_TTY` is authoritative. When it is unset, a `/proc/self/fd/1` symlink
+probe is authoritative; if that probe is unavailable, detection returns plain.
+A `System.console()` object alone never turns colour on. `NO_COLOR` with any
+non-empty value (including `0`), `TERM=dumb` and an unknown `TERM` select a plain
+theme. Plain mode emits no ESC byte and drops injected ISO control bytes from
+peer-supplied text while keeping printable text byte-identical; colour mode
+uses one fixed 16-colour SGR set with a reset suffix. Numbered selection and
+number-key entry are the reachable selectors; arrow-key cursor movement is
+parked and there is no raw-mode dependency.
+
+**Bounded peer view.** One listen-only discovery daemon runs per session and is
+stopped at `exit`; interrupting `find` does not stop it. `peers` renders the
+current cache as a numbered, bounded roster with alias, endpoint, a
+12-character fingerprint and transport flags; row numbers are 1-based
+selectors for `use` and `info`, and announced version text is not printed.
+`find` waits one bounded deadline on the running listener (`--wait S`, default
+8 s, capped at 30 s), prints `listen-only, no announce, no register`, then
+renders the same cache. A listener bind failure degrades to one fixed line and
+an empty roster without ending the shell; an empty roster prints four bounded
+guidance lines. `use` sets only the current target: a discovered announcement
+is never promoted to a trust pin. `info` reads the cache and dials nothing
+unless an injected probe is supplied. No send, download, trust, pair or relay
+action starts from discovery.
+
+**Help, groups and aliases.** `help` prints an index of every available
+canonical name and alias, grouped by area; `help <name>` prints its usage line,
+group, aliases and detail. The groups present in the registry are Builtins
+(`help`, `exit`, `clear`, `set`, `history`, `complete`, `status`), Discovery
+(`peers`, `find`, `use`, `info`), Transfer (`list`, `get`, `send`, `serve`),
+Circle (`create`, `join`, `post`, `poll`, `vote`, `file`, `receipt`, `pad`,
+`role`, `kick`, `leave`, `sync`), Carry (`courier` and `parcel` verbs), and
+Operator (`trust`, `gates`, `pair`, `qr`, `relay`, `panic`). `parse-qr` and
+`bt-sim` are registered as recorded boundaries: help explains them but they are
+not executable from the shell, and `flit-cli` remains their route. `host` and
+`ticket` are not executable from the shell at this record. Aliases are
+`ls|dir → list`, `dl|download|fetch → get`, `select → use`, `jobs → status`,
+`?|h → help`, `q|quit → exit` and `config → set`. `forget` is a secret-clear
+builtin, not a peer-row verb; peer removal is a boundary.
+
+**List, selection and get.** `list` fetches one catalogue from the current
+target through the production client and requires a typed `--host-fp` TLS anchor
+or a hidden prompt before the fetch. It renders `lastList` as a numbered table
+in which each row carries an opaque id, name, size and digest. Row numbers are
+1-based into `lastList`; `--id` takes the opaque id printed by `list`. `get`
+accepts row numbers or opaque ids, checks caps before the first request, asks
+for confirmation, writes a `.<name>.part` and moves the file into place with
+`CREATE_NEW`, then prints the same digest verification summary as the one-shot.
+`get` is not resumable: an interruption removes the part and the transfer
+restarts from the beginning. No remote part inventory is exposed by the shell.
+
+**Confirmation tiers.** Every registered verb sits in exactly one closed tier:
+READ and LOCAL_WRITE need no confirmation; EXCHANGE accepts a typed `--yes` off
+a TTY and requires one affirmative answer on a TTY; PRIVILEGED and DESTRUCTIVE
+require a TTY. `panic send` is the single destructive verb that accepts a typed
+`--yes` off a TTY; `courier sweep` does not. Consent is asked afresh on each
+call and is never cached. Cancellation sends no bytes. `circle rekey` has no
+command, help line or `CircleRequest` action; key rotation is host-side on
+departure.
+
+**Secret handling.** Hidden input goes through `ReplIo.readSecret`, backed by
+`Console.readPassword` when a real console exists; there is no fallback to
+`readLine`, which would echo. One redaction choke point masks tokens, ticket
+URIs, 64-hex pins, invites and group keys before any stdout or stderr sink,
+including subprocess stdout. The one permitted ticket handoff display prints a
+ticket in full once; every later display uses its redacted form. The reachable
+shell output prints no full 64-hex pin: peer rows and `info` use a 12-character
+fingerprint. Session context is held in memory and secrets are
+cleared when the shell exits; the shell writes no session store file.
+
+**Recorded boundaries.** Relay setup is opt-in and last: it starts no daemon or
+dial, and no relay route is advertised because the harness send path has no
+`relayFor` wiring. Bluetooth radio lives in `:app`, and `bt-sim` is a one-shot
+pipe benchmark, not a radio walk. Shell-local `gates` and `trust` state does not
+turn on the host prepare gates, which `DownloadCli.host` hardcodes off. No
+remote part inventory is exposed and `get` is non-resumable. `circle rekey` is
+absent, and peer removal is a boundary (`forget` clears secrets only). No
+send, download, trust, pair or relay action happens without an explicit command
+and, where riskier, a confirmation. Shell output carries no version or tag, and
+no device walk is claimed for the shell.
 
 ## 3. Box setup
 
@@ -757,8 +879,8 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :app
     :app:assembleRelease :harness:installDist
 ```
 
-Projected/last-green inventory: 1,306 tests (463 protocol + 187 core + 257 app +
-399 harness) from the last recorded four-module test XML, with zero failures,
+Projected/last-green inventory: 1,448 tests (463 protocol + 187 core + 257 app +
+541 harness) from the last recorded four-module test XML, with zero failures,
 zero errors and zero skipped cases. The earlier four-module projection (362 +
 112 + 212 + 92) and the three-module split (362 + 324 + 92) are historical, both
 778; the current split adds the security-wave cases. The release assembly is green after the R8 keep-rule fix; no finished-release claim follows from it. CI runs the same task set at
@@ -1006,6 +1128,27 @@ engine holds a derived `PadView` in a StateFlow, rebuilt on each store fold, and
 `PadUi.rows` lists the same live keys in key order. No phone observation is
 part of this recipe.
 
+### 6.13 Interactive shell — box-only smoke (harness evidence)
+
+No phone or LAN peer is needed. The piped smoke checks the installed launcher's
+greeting, grouped help, no-auto-action and clean EOF; a PTY smoke checks the
+prompt and number-key selection when a terminal is present. Both are harness
+captures, not a device observation. Give two shells on one box separate
+`FLIT_HARNESS_HOME` values. No version, tag, token or full pin appears in the
+captured output.
+
+```bash
+printf '' | flit                       # greeting only, no prompt, clean EOF
+printf 'help\nexit\n' | flit           # grouped help index, then exit
+printf 'peers\nexit\n' | flit          # bounded empty roster from the cache
+```
+
+With piped stdin or `FLIT_TTY=0`, the capture contains no prompt line and no
+`0x1B` byte. A PTY driver can set `FLIT_TTY=1` and a known `TERM` to exercise the
+prompt and number-key entry; record PTY availability with the capture, because a
+skip is a recorded boundary and not a green run. This recipe runs on one box and
+adds no row to the device-walk evidence table.
+
 ## 7. Troubleshooting
 
 | Symptom | What the log says | What it means / what to do |
@@ -1043,6 +1186,10 @@ answer** (keep the row and bytes). Every landing is verified by sha256
   `kill -9` skips this hook and leaves any in-flight `.part` + `.part.token` on
   disk; that is deliberate for the death walks, because the restart sweep
   repopulates the prefix from the sidecar. For normal operation, use Ctrl+C.
+- Interactive `flit` shell: type `exit` (or `q`/`quit`) or send EOF. The launcher
+  stops the one discovery collector and any managed jobs before returning. A
+  Ctrl-C at a confirmation prompt cancels the answer and sends no bytes. A
+  `kill -9` skips that path, as it does for the CLI process.
 - `bt-sim`, `discover`, `send`, `info`, `circle`, `courier`, `parcel`, `panic`,
   `parse-qr`: one-shot; they exit on their own. `discover` with no peers exits 2
   by design; so does `courier` with a bad argument or missing `--bag`, and
@@ -1105,7 +1252,10 @@ progress: the prefix is the only progress the sender re-learns via `/partial`.
 - **CLI zip:** `harness/build/distributions/flit-cli-<version>.zip`, produced by
   `:harness:distZip`; CI uploads it as artifact named `flit-cli` (rig.yml:45-50).
   `install-cli.sh --zip <file>` installs that artifact to
-  `~/.local/lib/flit-cli` with a launcher at `~/.local/bin/flit-cli`.
+  `~/.local/lib/flit-cli` with launchers at `~/.local/bin/flit-cli` and
+  `~/.local/bin/flit` (install-cli.sh:62-93). Both launchers use one JDK 21
+  gate and the same installed tree; the distribution name and version are
+  unchanged. The installer does not claim a release or tag for the shell.
 - **License:** `LICENSE` is the full GNU GPL v3 text with
   `SPDX-License-Identifier: GPL-3.0-or-later`. The earlier permissive MIT
   license was replaced deliberately; derivatives that are distributed must
@@ -1166,6 +1316,18 @@ progress: the prefix is the only progress the sender re-learns via `/partial`.
   host-answer pin have no device walk: they are JVM-pure and in-process
   harness-evidenced only ([TESTING.md](TESTING.md#4-test-inventory-by-module-and-class),
   §4.8).
+- The interactive shell adds no new reachability (§2.6). Relay setup is opt-in
+  and last, starts no daemon or dial, and is not advertised as a working shell
+  relay route because the harness send path has no `relayFor` wiring. Bluetooth
+  radio lives in `:app`, and `bt-sim` is a one-shot pipe benchmark, not a radio
+  walk. Shell-local `gates` and `trust` state does not turn on the host prepare
+  gates, which `DownloadCli.host` hardcodes off. No remote part inventory is
+  exposed and `get` is non-resumable. `circle rekey` has no command, help line or
+  `CircleRequest` action, and peer removal is a boundary (`forget` clears
+  secrets only). No send, download, trust, pair or relay action happens without
+  an explicit command and, where riskier, a confirmation; cancellation sends no
+  bytes. Shell output carries no version or tag, and no device walk is claimed
+  for the shell.
 
 ### 10.1 Keyed Circle drops (operator limits)
 

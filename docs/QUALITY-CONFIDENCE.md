@@ -15,23 +15,28 @@ not turn it into evidence.
 | Level | What it is | What it does not prove |
 | --- | --- | --- |
 | CODE | Source-level reading of gates, constants, wire shapes and call paths. `docs/ideas/PROGRAM.md` dispositions and the trust-gate design record use this level. | Runtime behavior. A gate visible in source can be reached with different inputs, and constants can be edited. CODE does not show that a path was exercised. |
-| PURE | JVM-only tests of wire rules, codecs, reducers, tallies and policy math. The protocol module is JVM-pure; the app unit tests exercise Android-free seams and the harness is an in-process Linux CLI. | Android framework behavior, radio or camera operation, process lifecycle, persistence across a real install, or integration with a second device. Some rules are total only under a stated precondition: `CircleAuthority.foldable` assumes an earlier gate verified the event and reserved its id, so a structural answer from it is not an authenticity claim. |
-| SIM-HARN | In-process runs over production endpoints — `ProtocolClient`, `ServerCore`/`LinkServer` and `RelayServer` with real TLS inside a pipe. PNG frames are rendered and decoded on one box. | A radio path, a second physical phone, a camera, or peer-side confirmation outside that box. A CLI-only exercise with no phone observation stays at this level. |
+| PURE | JVM-only tests of wire rules, codecs, reducers, tallies and policy math. The protocol module is JVM-pure; the app unit tests exercise Android-free seams and the harness is an in-process Linux CLI. In-memory seam tests under `harness/src/test/kotlin/app/flit/share/harness/shell` (shell Tier A) are PURE. | Android framework behavior, radio or camera operation, process lifecycle, persistence across a real install, or integration with a second device. Some rules are total only under a stated precondition: `CircleAuthority.foldable` assumes an earlier gate verified the event and reserved its id, so a structural answer from it is not an authenticity claim. |
+| SIM-HARN | In-process runs over production endpoints — `ProtocolClient`, `ServerCore`/`LinkServer` and `RelayServer` with real TLS inside a pipe. PNG frames are rendered and decoded on one box. A piped installed-`flit` launcher smoke (Tier B) and a PTY smoke (Tier C) of the interactive shell are SIM-HARN; a Tier C result is recorded only when a PTY is available. | A radio path, a second physical phone, a camera, or peer-side confirmation outside that box. A CLI-only exercise with no phone observation stays at this level. |
 | DEVICE | An observation on physical hardware with logcat, UI capture, state files or a digest read tied to a phone-centred walk. | Anything not captured in that run. The recorded walks use one phone, one build and one session; they do not establish a larger mesh, a second phone, timing, throughput or power beyond the specific figures captured. Absence of an expected line is an observation; absence of a whole step is recorded as not verified. |
 
-The current green test inventory is 1,306 tests — 463 protocol, 187 core, 257
-app, 399 harness — from the four test tasks with zero failures, errors and
-skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
-unset and POSIX file attributes available; harness `assumeTrue` gates can skip
-otherwise. That figure is PURE and SIM-HARN evidence for the seams and
-in-process paths; it is not a device observation. The 778 figure from the
-three-module layout is historical, and the full rig rerun, including all four assemblies, is green after the R8
-keep-rule change; assembly results are recorded separately in `docs/TESTING.md`
-and are outside the JUnit XML. `docs/TESTING.md` §8 records a stale-output incident in which
-UP-TO-DATE tasks reported green against an older class layout, which is why the
-counts are read from the XML and cross-checked against source-level test
-annotations. Historical totals (302, 588, 714, 769, 773 and others) are
-snapshots of earlier layers, not the current inventory.
+Last recorded XML (2026-11-28): 1,448 = 463 protocol + 187 core + 257 app + 399
+harness, zero failures/errors/skipped; it predates the shell and no post-shell
+count is asserted here. The zero-skipped value is an observation with
+`FLIT_HARNESS_HOME` unset and POSIX file attributes available; harness
+`assumeTrue` gates can skip otherwise. That figure is PURE and SIM-HARN evidence
+for the seams and in-process paths; it is not a device observation. The 778
+figure from the three-module layout is historical, and the full rig rerun,
+including all four assemblies, was recorded green after the R8 keep-rule change;
+that record also predates the shell. Assembly results are recorded separately in
+`docs/TESTING.md` and are outside the JUnit XML. `docs/TESTING.md` §8 records a
+stale-output incident in which UP-TO-DATE tasks reported green against an older
+class layout, which is why counts are read from the XML and cross-checked against
+source-level test annotations. A post-shell count comes only from a fresh
+four-module `--rerun-tasks` XML cross-checked with `check-test-xml.py`; none is
+asserted here. Historical totals (302, 588, 714, 769, 773 and others) are
+snapshots of earlier layers, not the current inventory. No DEVICE row is claimed
+by this wave: shell captures are CODE, PURE or SIM-HARN, and a PTY smoke stays
+SIM-HARN even where color and number-key selection are visible.
 
 ## 2. Areas with high confidence, and the exact evidence
 
@@ -104,6 +109,17 @@ is bounded: hits carry offsets into existing text, aliases feed display labels
 while full fingerprint equality still governs verification, and the BLE duty
 check is an observation-only audit that the carrier arbiter never reads.
 
+**Interactive shell — pure seams (CODE / PURE / SIM-HARN).** The installed `flit`
+launcher reaches `app.flit.share.harness.FlitShellKt.main` and one canonical
+registry. The seams are source-reachable (CODE) and pinned by in-memory tests
+(PURE) under `harness/src/test/kotlin/app/flit/share/harness/shell`:
+`CommandRegistryTest`, `ShellLineTest`, `ThemeTest`, `SessionTest`,
+`ShellRedactTest`, `ShellSocialGateGuardTest` and `ShellHelpTest`. The same scope
+caveat applies as to the rows above: these establish source reachability and
+deterministic seam behavior, not radio, peer-side confirmation or a second
+device. No count is asserted for these classes until a fresh four-module
+`--rerun-tasks` XML exists.
+
 ## 3. Medium confidence, with the specific gap
 
 **Outbound phone→host Circle fan-out.** `docs/TESTING.md` §6 classifies the
@@ -150,6 +166,21 @@ permission sheet, radio flips, hotspot classification and an idle soak. The
 passes. No airtime measurement, peer reachability over BLE or phone-to-phone
 RFCOMM is covered by those tests.
 
+**Interactive shell — shell-only flows (SIM-HARN).** `host`/`list`/`get`, circle,
+courier, parcel, panic/trust/relay adapters and the discovery collector are
+exercised only at in-process seams: `ShellHostSessionTest`, `DownloadTableTest`,
+`ShellGetFlowTest`, `ShellCircleCommandsTest`, `ShellCourierCommandsTest`,
+`ShellParcelCommandsTest`, `DiscoveryCollectorTest`, `ShellRelayCommandsTest`,
+`ShellTrustCommandsTest` and the `*IntegrationTest` classes under the same root.
+A piped launcher smoke checks the registered help surface and the absence of an
+`0x1B` byte in non-TTY output. A PTY smoke records color and number-key selection
+only when a PTY is available; the availability gate must be recorded beside the
+result so a skip is not silent. These are SIM-HARN captures: no peer-side
+confirmation beyond the in-process seams, no phone observation and no second
+device. Relay stays instruction-only and last, the prepare gates stay off in the
+host, and no remote part list is exposed by the shell. No count is asserted for
+these flows until a fresh four-module `--rerun-tasks` XML exists.
+
 ## 4. Not established
 
 - **Two-phone RFCOMM transfer.** No second phone was on the rig, and the bench
@@ -190,6 +221,22 @@ RFCOMM is covered by those tests.
   in `docs/TESTING.md` §6 (512 MiB in about 15.9 s, 32.1 MiB/s, about 270 Mbps)
   is a measurement of that one Wi-Fi link and phone storage, not a framing or
   power claim.
+- **Interactive shell — no DEVICE row.** No phone-driven shell walk, no second
+  phone and no Bluetooth radio observation from the shell; it is a local CLI.
+  A PTY smoke is SIM-HARN even where color and number-key selection are visible,
+  not a device observation.
+- **Relay reachability from the shell.** The harness send path has no `relayFor`
+  wiring, so `relay setup`/`relay status` are instruction-only and last; no
+  reachable relay send route is claimed.
+- **Trust-gate reachability from the shell.** `DownloadCli.host` hardcodes its
+  prepare gates off; shell `gates` settings are shell-local display state, not
+  host configuration, and no scan or transfer path turns either gate on.
+- **Remote resume inventory.** `ServerCore` holds a token-keyed `PartRegistry`
+  and repopulates parts from sidecars on restart, but the shell exposes no
+  *remote* part list; `get` is non-resumable. No claim of a remote inventory is
+  made.
+- **New security guarantee.** The shell grants no new trust, prints no version,
+  tag, full 64-hex pin or ESC byte in plain output, and adds no security proof.
 
 ## 5. Known open items
 
@@ -218,6 +265,25 @@ process-local: there is no durable certificate store, no hydration on restart,
 and no persisted replay ledger. `docs/roadmap/security-hardening.md` records
 the landed and still-open parts of each gap. No DEVICE observation exists for
 these gates, and no security proof is claimed.
+
+**Interactive shell boundaries are recorded, not shipped flows.** Relay has no
+`relayFor` wiring in the harness send path, so `relay setup`/`relay status` are
+instruction-only and last. `circle rekey` has no command, usage line or
+`CircleRequest` action; rotation stays host-side on departure. `DownloadCli.host`
+hardcodes its prepare gates off, so `gates` changes only shell-local display
+state and prints that boundary; both gates on would additionally need the same
+fingerprint in both rosters. Arrow-key cursor movement is parked: numbered
+selection and number-key entry are the reachable selectors, with no raw-mode
+dependency. No remote part list is exposed. These are boundaries, not working
+shell routes.
+
+**Host stop is not graceful teardown (open boundary).** `ShellHostSession.stop`
+and `close` only interrupt the helper thread and mark the session abandoned;
+they cannot close the `ProtocolServer` or `UdpDiscovery` that `DownloadCli.host`
+owns. Those TCP/UDP sockets stay bound until JVM exit, and a later `start` on the
+same ports can fail to rebind. `exit` is the shell stop path; deterministic
+teardown would need a cancellation seam inside `DownloadCli.host`, which is not
+in this scope.
 
 ## 6. What would raise confidence
 
@@ -271,3 +337,10 @@ test with the last surface closed, not another app-screen capture. Closing the
 durable replay item needs a durable store plus the tests named in
 `docs/roadmap/security-hardening.md`. The declared-fingerprint binding has
 landed; its remaining gap is the unperformed device walk.
+
+A recorded PTY smoke of the shell remains SIM-HARN; it does not add a DEVICE row.
+A later device walk against the current APK is a separate gate with its own
+evidence record, and this wave adds no shell row to the device-walk table. Shell
+counts come only from the closeout four-module `--rerun-tasks` XML cross-checked
+with `check-test-xml.py` and `flit-precommit.py`; until that record exists no
+post-shell count is asserted here.

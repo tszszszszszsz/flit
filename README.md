@@ -23,6 +23,14 @@ feature rather than being a setting.
 | 8 | **In-app note composer**: send a plain-text note to a peer straight from the app — no share sheet detour | **shipped** |
 | 9 | **Bluetooth direct-discovery**: when no Wi‑Fi network exists between you (mobile-data-only phones, dead access points), the roster just keeps working — the engine flips LE discovery on at the exact no-AP moment and the same v2.2 exchange rides a Bluetooth pipe; asks are the OS's own dialogs, once per device | **shipped** (engine + asks walked on device; full two-phone transfer awaits a second phone — see the transport doc's walkthrough record) |
 
+A local interactive companion command, `flit`, is installed alongside `flit-cli`
+by the same installer and under the same JDK 21 gate. With no arguments it opens
+a shell with grouped help, a bounded numbered peer view and a clean `exit`; with
+arguments it runs the unchanged one-shot `flit-cli` commands. No flag is added
+to a one-shot command. The shell's local surface and recorded boundaries are in
+[Desktop companion](#desktop-companion-flit-cli) and in
+[Operations](docs/OPERATIONS.md#26-interactive-flit-shell).
+
 **Planned, not built:** a desktop GUI is planned; see [the desktop app roadmap](docs/roadmap/desktop-app.md). Implementation has not started.
 
 **Planned, in implementation:** a host-side download service: a PC host serves a
@@ -37,7 +45,7 @@ slice. No build, test run, assembly or release exists for it. Contract:
 
 **Planned release:** `v0.3.2` is planned for the security closeout wave. Build files still
 declare `0.3.1` (code 4); no `v0.3.2` release has been assembled. The last recorded four-module
-test XML shows 1,306 tests (463 protocol + 187 core + 257 app + 399 harness) with zero failures,
+test XML shows 1,448 tests (463 protocol + 187 core + 257 app + 541 harness) with zero failures,
 errors or skips, while the release assembly is green. No desktop app is
 part of this release.
 
@@ -152,6 +160,16 @@ Working name. Rename is a 15-minute chore before Play listing (no trademark reus
   Announce admission and replay boundaries were tightened. Evidence is JVM-pure and in-process
   harness with no device walk; this is not a security proof, and v2.2 routes, DTO fields and
   status codes are unchanged.
+- **Interactive local shell:** one installed `flit` command opens a shell with a
+  greeting that names `flit`, `help` and `exit`, grouped help, a bounded numbered
+  peer view with 1-based selection, and a clean `exit` that stops discovery and
+  jobs. Piped stdin prints no prompt and no ESC byte and ends on EOF. No send,
+  download, trust, pair or relay action happens without an explicit command and,
+  where riskier, a confirmation. The one-shot `flit-cli` surface is unchanged.
+  Relay, Bluetooth radio, host prepare-gate reachability, remote resume
+  inventory, `circle rekey` and peer removal are recorded boundaries; shell
+  output carries no version or tag and no device walk is claimed. Shell evidence
+  is source-readable plus in-memory and piped or PTY harness captures.
 
 ## Documentation
 
@@ -199,6 +217,15 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :har
     :app:assembleDebug :app:assembleRelease :harness:installDist :harness:distZip
 ```
 
+The same pre-commit standard also runs the piped shell smoke and the two gate
+scripts:
+
+```bash
+printf '' | flit >/dev/null          # greeting and clean EOF, no prompt or ESC byte
+python3 scripts/check-test-xml.py
+python3 scripts/flit-precommit.py
+```
+
 Interop testing uses the official `localsend-cli` v1.18.2 binary at
 `~/.local/opt/localsend-cli` (see `interop/`).
 
@@ -239,6 +266,43 @@ flit-cli host [--dir DIR] [--port P] [--host IP] [--token T] [--http] [--hidden]
 flit-cli list <ip[:port]|alias|code> --host-fp FP [--token T]
 flit-cli get  <ip[:port]|alias|code> --host-fp FP --token T --dest DIR (--id ID ... | --all) [--parallel N]
 ```
+
+#### Interactive shell (`flit`)
+
+The same installer writes a second launcher, `flit`, into `~/.local/bin` beside
+`flit-cli`:
+
+```bash
+./install-cli.sh                  # installs both ~/.local/bin/flit-cli and ~/.local/bin/flit
+./install-cli.sh --zip <ci-zip>   # the same two launchers from a CI zip
+```
+
+Both launchers use one JDK 21 gate. `flit-cli` keeps the one-shot commands above;
+`flit` with no arguments starts the interactive shell, and `flit <args>` runs the
+unchanged one-shot entry. The shell prints no version or tag in any output.
+
+In the shell, `help` lists commands grouped by area and `help <name>` explains
+one; `exit` (or EOF) stops discovery and jobs before returning. Builtins are
+`help`, `exit`, `clear`, `set`, `history`, `complete` and `status`. `peers`,
+`find`, `use` and `info` form the read-only discovery group; `list`, `get`,
+`send` and `serve` cover transfer; `circle`, `courier`, `parcel`, `trust`,
+`gates`, `pair`, `qr`, `relay` and `panic` are grouped commands with explicit
+confirmation tiers. `parse-qr` and `bt-sim` are one-shot-only and appear in help
+as boundaries. `host` and `ticket` are not executable from the shell at this
+record.
+
+One listen-only discovery daemon runs per session and stops on `exit`; `find`
+waits one bounded deadline and no action starts from discovery. `list` shows a
+numbered table of opaque ids, names, sizes and digests, with 1-based row numbers;
+`get` takes row numbers or opaque ids and is not resumable. With piped stdin the
+prompt is empty and no ESC byte is emitted. Riskier verbs require confirmation:
+a typed `--yes` off a TTY is accepted only for EXCHANGE verbs and for
+`panic send`; privileged and destructive verbs need a TTY, and cancellation
+sends no bytes. Relay setup is opt-in and starts no daemon, Bluetooth radio lives
+in the app, host prepare gates stay off, and no remote part inventory,
+`circle rekey` verb or peer-removal route is exposed. No automatic send,
+download, trust, pair or relay action occurs. See
+[Operations](docs/OPERATIONS.md#26-interactive-flit-shell) for the full reference.
 
 The prepare-gate flags bind the declared fingerprint to a signed certificate digest and to the
 pinned/known rows; both gates are off by default, and a refusal is a concluded answer rather than

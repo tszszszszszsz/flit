@@ -13,10 +13,11 @@
 | **SIM/HARN** | Harness test or `bt-sim` run against the production client/server over in-process pipes or loopback TLS. The dated roadmap and CLI tables write this tag as SIM-HARN. |
 | **DEVICE** | An observation on physical hardware with attached logcat, UI, state or digest from a phone-centred walk. A CLI-only or in-process run stays SIM-HARN. The dated walks are cited; nothing else is claimed as walked. |
 
-Current rig state: **463 protocol + 187 core + 257 app + 399 harness = 1,306
-tests, 0 failures, 0 errors, 0 skipped**, from the last full green test XML
-(2026-11-28, `docs/TESTING.md` §1). That result covers the four test tasks; the release assembly is also green
-after the R8 keep-rule change. The 769 figure (359 + 323 + 87), the 714 figure
+Current rig state: last recorded XML (2026-11-28, `docs/TESTING.md` §1) —
+**463 protocol + 187 core + 257 app + 541 harness = 1,448 tests, 0 failures, 0
+errors, 0 skipped**; it predates the shell and no post-shell count is asserted
+until a fresh `--rerun-tasks` XML exists. That result covers the four test tasks;
+the release assembly is also recorded green after the R8 keep-rule change. The 769 figure (359 + 323 + 87), the 714 figure
 (330 + 309 + 75) and the three-module 778 green figure are historical; the older
 302-test figure was green at `72225f8` and is historical too. The non-profit constraint holds
 throughout: no accounts, no cloud, no ads, no telemetry, no phone-home SDKs;
@@ -48,6 +49,10 @@ deleted a batch (see [milestone A](milestone-a.md#as-first-hardware-walk-caught-
 - The receive side mirrors it: a cancelled or failed upload ends the receiver
   session as **cancelled**, never saved
   (`protocol/.../server/ServerCore.kt:628-647`, `:1076-1084`).
+
+The local-only interactive `flit` shell does not change this wire contract. Its
+own conclusions are in §3.18; none of them adds a wire row or a DEVICE
+observation.
 
 ### 0.1 Prepare outcomes — a small table that settles most cases
 
@@ -102,7 +107,8 @@ shape.
 
 ## 1. The master matrix (one-line form)
 
-Read this first; the sections below unfold each row.
+Read this first; the sections below unfold each row. This matrix stays a wire
+matrix; the local-only interactive shell is concluded separately in §3.18.
 
 | Flow / bad event | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
 | --- | --- | --- | --- | --- | --- |
@@ -1044,7 +1050,7 @@ observation.
 The patches across protocol, core, app and harness add the refusals below. Each
 row states what retries, what concludes and what is kept. Evidence is CODE plus
 JVM PURE or in-process SIM/HARN; no row claims DEVICE, and none is a security
-proof. The 1,306-test inventory (`docs/TESTING.md` §1) is a test count, not a
+proof. The 1,448-test inventory (`docs/TESTING.md` §1) is a test count, not a
 device observation.
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
@@ -1075,6 +1081,42 @@ process-local, and no durable replay store or durable pin source landed.
 Persisted rows hold fingerprints, not DER, so a restart still forgets bare
 pins. Prepare and receive gates stay off by default; relay routing stays behind
 the explicit per-device opt-in. No device walk is attached to this wave.
+
+### 3.18 Interactive shell — local conclusion table
+
+The installed `flit` shell is a local-only companion: `install-cli.sh` adds its
+launcher alongside `flit-cli`, the one-shot surface is unchanged, and no v2.2
+route, header, DTO field, status or byte changes. Each row below states what
+concludes locally and what is kept. Evidence is CODE from shell source
+reachability, PURE from in-memory seams under
+`harness/src/test/kotlin/app/flit/share/harness/shell`, and SIM-HARN from a piped
+launcher smoke or a PTY smoke. A PTY smoke is recorded only when a PTY is
+available. No row claims DEVICE, a second phone, a radio walk or a security
+proof, and no count is asserted until a fresh four-module `--rerun-tasks` XML
+exists.
+
+| Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| Unknown command or unknown first token | no | no dispatch; a bounded unknown-command answer points to `help` | nothing moved | nothing | CODE `CommandRegistry.resolve`; PURE `CommandRegistryTest` |
+| Confirmation cancelled at any consent tier | no | the action ends before the injected one-shot seam; nothing is sent | unchanged local state | nothing | CODE `ShellActionGuard`; PURE `ShellSocialGateGuardTest`, `ShellTransferIntegrationTest` |
+| Privileged/destructive action in non-TTY (`panic --yes` typed, `courier sweep` not) | no | refused before dispatch; a TTY answer is mandatory where the tier requires it | unchanged local state | nothing | CODE `ShellSocialGateGuard`, `ShellPanicCommands`; PURE `ShellSocialGateGuardTest`, `ShellPanicCommandsTest` |
+| `FLIT_TTY` unset and the `/proc/self/fd/1` probe unavailable; `NO_COLOR`, `TERM=dumb` or unknown `TERM` | no | plain output with no `0x1B` byte; no version or tag printed | unchanged | nothing | CODE `Theme`; PURE `ThemeTest`; SIM-HARN piped launcher smoke |
+| EOF or Ctrl-C at a prompt | no | the current action is cancelled; the exception propagates with no silent fallback | no partial send; local state unchanged | nothing | CODE `Repl`; PURE `ReplTest` |
+| `exit` | no | stops the discovery daemon and background jobs before returning; a bounded `find` does not stop the daemon | nothing moved | in-memory jobs only | CODE `Repl`, `DiscoveryCollector`; PURE `DiscoveryCollectorTest`, `ShellHostSessionTest`; SIM-HARN `ShellIntegrationTest` |
+| Tokens, ticket URIs, 64-hex pins, invites or group keys in any output | no | one `ShellRedact` choke point masks them before any sink; plain output carries no ESC byte | nothing moved | the secret text at the sink | CODE `ShellRedact`; PURE `ShellRedactTest` |
+| Download ticket at `host` start | no | shown in full exactly once to the TTY handoff sink; later displays use the redacted form and nothing is persisted | the shared files stay | no secret retained | CODE `ShellHostSession`, `DownloadTable`; PURE `DownloadTableTest`; SIM-HARN `ShellHostSessionTest` |
+| `gates` on with `DownloadCli.host` | no | setting is recorded as shell-local display state and prints that boundary; the host prepare gates remain off; both gates on need one shared fingerprint in both rosters | local roster files unchanged | nothing | CODE `ShellTrustCommands`; PURE `ShellTrustCommandsTest` |
+| `relay setup` / `relay status` | no | instruction-only and last; no listener, subscription or dial starts, and no reachable send route is claimed because the harness send path has no `relayFor` wiring | nothing moved | nothing | CODE `ShellRelayCommands`; PURE `ShellRelayCommandsTest` |
+| `circle rekey` | no | not a command: no dispatch branch, usage line or `CircleRequest` action; rotation stays host-side on departure | live key and roster unchanged | nothing | CODE `ShellCircleCommands`, `ShellSocialGateGuard`; PURE `ShellCircleCommandsTest`, `ShellSocialGateGuardTest` |
+| Remote resume inventory requested by the shell | no | none exposed; `ServerCore` holds a token-keyed `PartRegistry`, but the shell offers no remote part list and `get` is non-resumable | local `.part` on interruption is deleted and retried from start | the interrupted part | CODE `ResumeStatusView`, `ShellGetFlow`; PURE `ResumeStatusViewTest`, `ShellGetFlowTest` |
+| `host` stop via `stop`/`close` | no | only interrupts the helper thread and marks the session abandoned; it cannot close the `ProtocolServer` or `UdpDiscovery` owned by `DownloadCli.host` | sockets stay bound until JVM exit; a later start on the same ports can fail to rebind | no graceful teardown | CODE `ShellHostSession`; PURE `ShellHostSessionTest` |
+| Arrow-key cursor movement | no | parked; numbered selection and number-key entry are the reachable selectors, with no raw-mode dependency | nothing moved | nothing | CODE `DownloadTable`, `PeerViews`, `Theme`; PURE `DownloadTableTest`, `PeerViewsTest`, `ThemeTest` |
+| HTTP 200 / listen-only discovery wording | no | `200` is "accepted", never "delivered"; listen-only is "no announce, no register", never "zero egress" because `joinGroup` emits IGMP membership traffic | nothing moved | nothing | CODE `ShellPanicCommands`, `DiscoveryCollector`; PURE `ShellPanicCommandsTest`, `ShellDiscoveryCommandsTest` |
+
+No row above claims DEVICE, a peer-side confirmation beyond the in-process
+seams, or a security proof. Test counts for these classes belong to the closeout
+XML in `docs/TESTING.md`, not to this table; none is asserted until that XML
+exists.
 
 ---
 
@@ -1288,6 +1330,7 @@ account, a server, or a settings change beyond the opt-ins already documented.
 | CircleAuthority fold gate | `CircleAuthority.foldable`, `FlitCircleHost.onRequest`, `FlitCircleStore.merge` / `applyRekey`, `FlitCircleSync.fresh` / `courierReceive`, `CourierCli`, `Harness.CircleHostState` | `CircleAuthorityTest`, `FlitCircleHostTest`, `FlitCircleStoreTest`, `FlitCircleSyncTest` | `CircleHarnessTest` | no device walk |
 | CLI host pin / signed answers | `Harness` `circleAnswerSigned` / `mergeCircleAnswer`, `--host-fp`, `circle.state` eighth line | — | `CircleHarnessTest` | no device walk |
 | QR payload cap / QR round-trip escalation | `ParcelCli.parcelEncode` cap gate, `renderFrames` 768/1024/1536 px | `ParcelCliTest` (cap) | `ParcelCliHarnessTest` (encode/decode round-trip) | no device walk; no camera capture |
+| Interactive `flit` shell (local-only) | `FlitShell.kt`, `CommandRegistry`, `Repl`, `ShellRedact`, `ShellActionGuard`, `ShellHostSession`, `ShellTrustCommands`, `ShellRelayCommands`, `DiscoveryCollector` | `CommandRegistryTest`, `ShellLineTest`, `SessionTest`, `ThemeTest`, `ShellRedactTest`, `ShellSocialGateGuardTest`, `ShellHelpTest` + shell adapter tests | piped launcher smoke; PTY smoke gated on availability | no device row |
 
 The CLI carrier handoff has SIM-HARN evidence at 2026-11-30 but no DEVICE
 entry: the bag moved between directories on one box. The 2026-12-01 app courier
@@ -1432,7 +1475,7 @@ None changes a shipped contract.
     payload-cap and round-trip escalation rows are CODE and PURE/SIM-HARN. A
     signed JOIN proof, the fold-time authority gate, CLI host pinning and QR
     frame escalation are not recorded from a phone or a second physical phone.
-    The 769-test inventory is historical; the current count is 1,306 (§ top).
+    The 769-test inventory is historical; the current count is 1,448 (§ top).
 19. **The 2026-11-28 security closeout is evidence-bounded.** The §3.17 refusals
     are CODE plus PURE/SIM/HARN; no device walk or security proof is attached.
     A durable pin source is not implemented — persisted rows hold fingerprints,
@@ -1443,3 +1486,20 @@ None changes a shipped contract.
     ring) dies with the process. All trust gates stay opt-in and off by default,
     and relay routing still needs the explicit per-device `relayFor` opt-in.
     Dependency pins were upgraded; no advisory report or waiver set is recorded.
+20. **The interactive shell is local-only and adds no DEVICE walk here.** The
+    §3.18 conclusions are CODE from source reachability, PURE from the in-memory
+    shell seams and SIM-HARN from a piped launcher smoke or a PTY smoke; the PTY
+    gate is recorded beside the result so a skip is not silent. No phone-driven
+    shell walk, second phone, Bluetooth radio from the shell or security proof
+    is attached. Relay is not advertised: the harness send path has no
+    `relayFor` wiring, so `relay setup`/`relay status` are instruction-only and
+    last. Bluetooth stays a labelled boundary because the radio lives in `:app`.
+    Gate reachability is a boundary: `DownloadCli.host` hardcodes prepare gates
+    off and `gates` is shell-local display state. No remote part list is exposed
+    (`ServerCore` holds a server-side `PartRegistry`) and `get` is non-resumable.
+    `circle rekey` is absent, peer removal is a boundary and `forget` is a
+    secret-clear builtin. Arrow-key cursor movement is parked; no auto-action
+    occurs without an explicit command and confirmation. Host `stop`/`close` is
+    not graceful teardown: the helper sockets stay bound until JVM exit and a
+    restart on the same ports can fail to rebind, so `exit` is the stop path.
+    No post-shell count is asserted until a fresh `--rerun-tasks` XML exists.

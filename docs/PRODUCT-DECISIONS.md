@@ -39,6 +39,21 @@ Everything else still holds: no protocol mechanics in the UI, no TLS state, no r
 
 The revision is recorded in the docs and the earlier wording is kept as history.
 
+A second, narrower revision adds the interactive `flit` shell as a deliberate
+surface addition while keeping it local-only. One installed `flit` command opens
+a guided shell that greets by CLI name, keeps a bounded peer view, uses numbered
+selection and guides each action through explicit confirmation; the one-shot
+`flit-cli` commands are unchanged and no new flag is added to them. The shell
+prints no version or tag: the tree still declares `0.3.1`/code 4 and `v0.3.2`
+remains planned, and neither is printed by shell output. It adds no v2.2 route,
+header, DTO field, status or byte, no new Gradle module and no new dependency.
+Local-only means the shell presents and routes to existing seams: it grants no
+new trust, turns on no prepare gate, exposes no remote part list and claims no
+device observation. Its evidence is CODE for source reachability, PURE for
+in-memory seams and SIM-HARN for piped launcher and gated PTY smokes; no DEVICE
+row is claimed. No post-shell count is asserted until a fresh four-module
+`--rerun-tasks` XML exists.
+
 ## 4. Why each big feature exists
 
 | Feature | Why it earns its place |
@@ -63,6 +78,7 @@ The revision is recorded in the docs and the earlier wording is kept as history.
 - **No offline `.flitpack` bundle.** Discussed and designed in principle; not built, not claimed.
 - **No backup restoration of sharing.** A ROM kill is followed by silent restore on next open, not by a guaranteed background restart. MIUI autostart is user-controlled.
 - **No encrypted Circle log.** Events are signed and TLS-protected in transit, but stored bodies are plaintext JSON. The docs say so; do not put secrets in Circle messages.
+- **Interactive shell items are parked or recorded, not shipped flows.** Raw-mode and arrow-key cursor movement are parked; numbered selection and number-key entry are the reachable selectors. Shell relay advertising is parked until the harness send path has `relayFor` wiring; `relay setup`/`relay status` stay instruction-only and last. There is no `circle rekey` verb, no dispatch branch, usage line or `CircleRequest` action; rotation stays host-side on departure. Peer removal is a boundary and `forget` is a secret-clear builtin, not a peer-row verb. Phone-to-phone radio from the shell is out of scope: Bluetooth lives in `:app`. Gate settings are shell-local display state because `DownloadCli.host` hardcodes its prepare gates off, and no remote part list is exposed. The desktop GUI stays parked. These are scope statements, not evidence of working routes.
 
 ## 6. Postmortems
 
@@ -113,15 +129,22 @@ File drops push bytes through `sendFiles`; the signed announcement alone did not
 | Multi-hop mesh, bonded carriers, offline bundle | parked or not built, named above |
 | Security closeout (`v0.3.2`) | planned; gates and relay defaults landed in source; build files still declare `0.3.1`; no finished release |
 | GUI desktop | planned, not built; the earlier scope cut is superseded by [docs/roadmap/desktop-app.md](roadmap/desktop-app.md); non-profit constraints apply unchanged |
+| Interactive CLI | landed in source at W5 as a local-only `flit` shell; one-shot `flit-cli` unchanged; no device walk and no release claim; closeout counts pending fresh XML |
 
-`v0.3.2` is the planned security closeout release, not a published one. The
-inventory at the last recorded four-module test XML is 1,306 tests (463 protocol +
-187 core + 257 app + 399 harness), zero failures, errors and skips; the release assembly is green after the R8 keep-rule fix. The prepare
+`v0.3.2` is the planned security closeout release, not a published one. Last
+recorded XML (2026-11-28): 1,448 = 463 protocol + 187 core + 257 app + 399
+harness, zero failures/errors/skipped; it predates the shell and no post-shell
+count is asserted here. A post-shell count requires a fresh four-module
+`--rerun-tasks` XML cross-checked with `check-test-xml.py`; the release assembly
+claim is unchanged from that pre-shell record. The prepare
 gate and relay defaults are opt-in or default-safe: both prepare gates stay off
 so v2.2 senders are unaffected, and `flit-cli relay` binds loopback unless a
 strong token and an explicit host are supplied. Dependency pins moved to
 Bouncy Castle 1.87 and a single Netty patch level, 4.2.21.Final. The evidence is JVM-pure and
-in-process harness; no device walk or security proof is claimed. The non-profit
+in-process harness; no device walk or security proof is claimed. The interactive
+shell adds CODE source reachability and PURE/SIM-HARN captures only — a PTY smoke
+stays SIM-HARN — and grants no new trust, turns on no gate and adds no DEVICE
+row. The non-profit
 constraint in §1 applies unchanged: no accounts, no cloud, no ads, no telemetry
 and no SDK that phones home. No desktop app is included in this planned release.
 
