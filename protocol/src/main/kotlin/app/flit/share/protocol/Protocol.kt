@@ -43,6 +43,20 @@ object Protocol {
     const val PATH_CIRCLE_SYNC: String = "$FLIT_ROOT/circle/sync"
 
     /**
+     * Flit-only download routes: a bounded, opt-in host folder served over
+     * the existing wire. v2.2 peers never call them; nothing is announced
+     * through the v2.2 info/register surface.
+     */
+    const val PATH_DOWNLOAD_LIST: String = "$FLIT_ROOT/download/list"
+    const val PATH_DOWNLOAD_FILE: String = "$FLIT_ROOT/download/file"
+
+    /** Short-lived bearer token: never logged, echoed or written to a QR in slice 1. */
+    const val HEADER_DOWNLOAD_TOKEN: String = "X-Flit-Download-Token"
+
+    /** SHA-256 of the exact bytes in a download response, hex lowercase. */
+    const val HEADER_DOWNLOAD_SHA256: String = "X-Flit-Download-Sha256"
+
+    /**
      * Base64 DER of the sender's self-signed cert. The receiver pins it under
      * the SHA-256 of its DER (the same value as the announced fingerprint)
      * before trusting the signature, so the QR-paired fingerprint is the

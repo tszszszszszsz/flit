@@ -97,6 +97,9 @@ distributions {
     main {
         contents {
             from(thirdPartyNotices)
+            // GPL-3.0-or-later applies to Flit itself; ship the full text with
+            // the binary rather than relying on the repository copy.
+            from(rootProject.file("LICENSE")) { rename { "LICENSE" } }
         }
     }
 }

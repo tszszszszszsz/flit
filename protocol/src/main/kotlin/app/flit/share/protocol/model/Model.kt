@@ -86,6 +86,33 @@ data class PrepareUploadResponse(
 data class PartialInfo(val size: Long)
 
 /**
+ * One row of a Flit download catalogue. [id] is a stable, content-independent
+ * label derived from the relative path — it never carries an absolute path,
+ * and the client uses it verbatim as the `id` query parameter. [sha256] is
+ * the digest of the exact bytes the host will serve.
+ */
+@Serializable
+data class DownloadFile(
+    val id: String,
+    val fileName: String,
+    val size: Long,
+    val sha256: String,
+    val fileType: String = "application/octet-stream",
+)
+
+/**
+ * Bounded directory answer for [app.flit.share.protocol.Protocol.PATH_DOWNLOAD_LIST].
+ * [omitted] counts entries deliberately left out. No expiry is advertised:
+ * revocation is the host's decision, made by changing what the token supplier
+ * and grant delegate return on the next request.
+ */
+@Serializable
+data class DownloadListResponse(
+    val files: List<DownloadFile>,
+    val omitted: Int = 0,
+)
+
+/**
  * Multicast announcement wire shape: port + protocol are always present here
  * (never default-omitted), unlike register/info responses.
  */

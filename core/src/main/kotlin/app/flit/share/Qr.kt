@@ -367,6 +367,13 @@ internal class GraySource(private val gray: ByteArray, width: Int, height: Int) 
     override fun getMatrix(): ByteArray = gray
 
     override fun isCropSupported(): Boolean = false
+
+    /**
+     * ZXing's contract is a 90° *counter-clockwise* rotation. `rotateGray`
+     * steps clockwise, so one CCW step is three CW steps (or a full turn minus
+     * one). Using `1` here rotated clockwise instead, which breaks any caller
+     * that composes ZXing rotations with its own clockwise steps.
+     */
     override fun rotateCounterClockwise(): LuminanceSource =
-        GraySource(Qr.rotateGray(gray, width, height, 1).first, height, width)
+        GraySource(Qr.rotateGray(gray, width, height, 3).first, height, width)
 }

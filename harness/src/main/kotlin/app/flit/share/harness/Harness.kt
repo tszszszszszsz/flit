@@ -88,8 +88,11 @@ internal class ParsedArgs(argv: Array<String>) {
     fun has(k: String): Boolean = flags.containsKey(k)
 
     companion object {
+        // `host`/`list`/`get` reuse --dir --port --host --token --alias --dest
+        // --wait --parallel --host-fp here; --id is repeatable for `get --id`.
+        // --http/--hidden/--all remain bare presence flags.
         val VALUE_FLAGS = setOf(
-            "--alias", "--port", "--dir", "--dest", "--udp-port", "--wait", "--pin",
+            "--alias", "--port", "--dir", "--dest", "--udp-port", "--wait", "--pin", "--id",
             "--parallel", "--announce-to", "--bytes", "--sender", "--token", "--park-timeout",
             "--relay", "--text", "--circle", "--invite", "--file", "--target", "--option", "--host", "--role",
             "--bag", "--to", "--cert", "--ttl", "--out", "--sha", "--drop-id", "--key",
@@ -164,6 +167,18 @@ fun main(argv: Array<String>) {
     try {
         when (cmd) {
             "serve" -> kotlinx.coroutines.runBlocking { serve(args) }
+            "host" -> {
+                val code = kotlinx.coroutines.runBlocking { DownloadCli.host(args) }
+                if (code != 0) exitProcess(code)
+            }
+            "list" -> {
+                val code = kotlinx.coroutines.runBlocking { DownloadCli.list(args) }
+                if (code != 0) exitProcess(code)
+            }
+            "get" -> {
+                val code = kotlinx.coroutines.runBlocking { DownloadCli.get(args) }
+                if (code != 0) exitProcess(code)
+            }
             "discover" -> kotlinx.coroutines.runBlocking { discover(args) }
             "send" -> kotlinx.coroutines.runBlocking { send(args) }
             "info" -> kotlinx.coroutines.runBlocking { info(args) }
@@ -190,12 +205,13 @@ fun main(argv: Array<String>) {
     }
 }
 
-private fun usage() {
+internal fun usage() {
     println(
         """flit-cli — the LocalSend v2.2 command line (same stack as the Flit app)
 
 serve [--alias N] [--port P] [--dir D] [--udp-port N] [--http] [--hidden] [--announce-to ip:port,...]
       [--relay host:port --token T] -- serve only inside a blind pairer (milestone E)
+${DownloadCli.usage()}
 discover [--wait S] [--udp-port N] [--http] [--announce-to ip:port,...]
 send <ip[:port] | alias> <file...> [--http] [--pin PIN] [--parallel N] [--multi]
 info <ip[:port]> [--http]
@@ -964,7 +980,7 @@ private fun relay(args: ParsedArgs) {
 }
 
 /** ip[:port] directly, or a short discovery rendez-vous by alias. */
-private suspend fun resolveTarget(targetArg: String, args: ParsedArgs, identity: TlsIdentity, alias: String): SendTarget {
+internal suspend fun resolveTarget(targetArg: String, args: ParsedArgs, identity: TlsIdentity, alias: String): SendTarget {
     if (targetArg.matches(Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?$"))) {
         val (host, port) = splitHostPort(targetArg)
         return SendTarget(host, port, !args.has("--http"))

@@ -136,6 +136,7 @@ class LinkServer(private val core: ServerCore) {
         403 -> "403 Forbidden"
         404 -> "404 Not Found"
         409 -> "409 Conflict"
+        413 -> "413 Payload Too Large"
         422 -> "422 Unprocessable Entity"
         500 -> "500 Internal Server Error"
         else -> "$status Status"
@@ -156,6 +157,9 @@ private class LinkExchange(
     private var remainingBody = contentLength
     /** First response wins: one exchange per link means one real response. */
     private var responded = false
+
+    /** A pipe never buffers the full 256 MiB protocol cap in one shot. */
+    override val maxBinaryResponseBytes: Long = 8L * 1024 * 1024
 
     override fun query(name: String): String? = params[name]
 
@@ -192,6 +196,19 @@ private class LinkExchange(
         output.flush()
     }
 
+    /**
+     * Binary answer through the same single-response head + body path the
+     * text forms use. Only one response ever reaches a link, even if a route
+     * tries to answer twice.
+     */
+    override suspend fun respondBytes(status: Int, contentType: String, bytes: ByteArray, headers: Map<String, String>) {
+        if (responded) return
+        responded = true
+        writeHead(status, contentType, bytes.size.toLong(), headers)
+        output.write(bytes)
+        output.flush()
+    }
+
     override suspend fun respondStatus(status: Int) {
         if (responded) return
         responded = true
@@ -218,6 +235,7 @@ private class LinkExchange(
         403 -> "403 Forbidden"
         404 -> "404 Not Found"
         409 -> "409 Conflict"
+        413 -> "413 Payload Too Large"
         422 -> "422 Unprocessable Entity"
         500 -> "500 Internal Server Error"
         else -> "$status Status"

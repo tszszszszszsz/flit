@@ -62,6 +62,17 @@ android {
     // Upstream license/NOTICE text must travel with the APK: merge one copy
     // per path instead of stripping every copy (which would break packaging
     // on duplicate entries and drop redistribution terms).
+    // One canonical LICENSE at the repo root; generate the APK asset from it
+    // with an explicit builtBy dependency instead of keeping a stale copy.
+    val licenseAsset = tasks.register<Copy>("copyLicenseAsset") {
+        from(rootProject.file("LICENSE"))
+        into(layout.buildDirectory.dir("generated/flit-assets"))
+    }
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(licenseAsset)
+        }
+    }
     packaging {
         resources {
             excludes += setOf(

@@ -57,7 +57,9 @@ import app.flit.share.protocol.tls.TlsIdentity
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Air-gap parcel screens.
@@ -84,8 +86,39 @@ const val PARCEL_FRAME_INTERVAL_MS = 400L
 /** Hard cap on displayed or assembled frames; mirrors `ParcelCodec.MAX_FRAMES`. */
 const val MAX_PARCEL_FRAMES = ParcelCodec.MAX_FRAMES
 
-/** `Qr.encode` side for one rendered parcel frame. */
+/** Display side (dp) of the square canvas one parcel frame is drawn into. */
 const val PARCEL_FRAME_SIZE_PX = 240
+
+/**
+ * Raster sides tried for a parcel frame set, in order. Mirrors the CLI's
+ * `ParcelCli.renderFrames`: a dense frame can fail ZXing at a small raster, so
+ * the whole set is re-rendered at the next size until every frame round-trips.
+ * The frame strings are never edited — only their pixel size changes.
+ */
+val PARCEL_FRAME_RASTERS_PX: IntArray = intArrayOf(768, 1024, 1536)
+
+/**
+ * Pure raster policy: render every frame at one size, decode it back through
+ * the same `Qr.encode`/`Qr.gray`/`Qr.decodeGray` path the test uses, and accept
+ * the first size at which the *entire* set round-trips. A single bad frame
+ * escalates all frames to the next size — the show card never mixes sizes and
+ * never shows a frame that has not been proved readable.
+ *
+ * Throws when not even the largest raster round-trips: an unreadable set must
+ * not be displayed as if it were scannable.
+ */
+fun chooseParcelFrameRaster(frames: List<String>): Int {
+    require(frames.isNotEmpty()) { "no frames to render" }
+    for (size in PARCEL_FRAME_RASTERS_PX) {
+        val readable = frames.all { frame ->
+            frame == Qr.decodeGray(Qr.gray(Qr.encode(frame, size)), size, size)
+        }
+        if (readable) return size
+    }
+    throw IllegalStateException(
+        "parcel frames did not survive QR round-trip at ${PARCEL_FRAME_RASTERS_PX.joinToString(" -> ")} px",
+    )
+}
 
 /** Cap on the paste field's newline-separated frame text. */
 const val PARCEL_PASTE_MAX_CHARS = 16_000
@@ -119,7 +152,23 @@ fun ParcelShowCard(frames: List<String>, onClose: () -> Unit) {
             index = advanceParcelIndex(index, frames.size)
         }
     }
+    // Prove the WHOLE set readable at one raster before any frame is displayed.
+    // The probe is CPU-heavy (up to 64 frames x 3 rasters), so it runs off the
+    // composition thread; nothing is drawn until it returns a raster.
+    var rasterPx by remember(frames) { mutableStateOf<Int?>(null) }
+    var rasterFailed by remember(frames) { mutableStateOf(false) }
+    LaunchedEffect(frames) {
+        rasterPx = null
+        rasterFailed = false
+        if (frames.isEmpty()) return@LaunchedEffect
+        val chosen = withContext(Dispatchers.Default) {
+            runCatching { chooseParcelFrameRaster(frames) }.getOrNull()
+        }
+        if (chosen == null) rasterFailed = true else rasterPx = chosen
+    }
     val shown = if (frames.isEmpty()) 0 else index.coerceIn(0, frames.lastIndex)
+    // Local binding so Kotlin can smart-cast the delegated state property.
+    val chosenRaster = rasterPx
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -146,8 +195,16 @@ fun ParcelShowCard(frames: List<String>, onClose: () -> Unit) {
                 Box(modifier = Modifier.padding(18.dp)) {
                     if (frames.isEmpty()) {
                         Text("no frames to show", color = Color.Black)
+                    } else if (rasterFailed) {
+                        Text("frames cannot be displayed", color = Color.Black)
+                    } else if (chosenRaster == null) {
+                        Text("checking frames...", color = Color.Black)
                     } else {
-                        ParcelFrameCanvas(frame = frames[shown], side = PARCEL_FRAME_SIZE_PX.dp)
+                        ParcelFrameCanvas(
+                            frame = frames[shown],
+                            side = PARCEL_FRAME_SIZE_PX.dp,
+                            rasterPx = chosenRaster,
+                        )
                     }
                 }
             }
@@ -176,12 +233,19 @@ fun ParcelShowCard(frames: List<String>, onClose: () -> Unit) {
 
 /**
  * One frame as a crisp QR. `Qr.encode` already fixes EC level M and a two-module
- * margin; the raster side is [PARCEL_FRAME_SIZE_PX] so a rendered frame is the
- * same size the camera test decodes.
+ * margin; [rasterPx] is the set-wide size chosen by [chooseParcelFrameRaster]
+ * after every frame round-tripped, so dense frames get enough module pixels.
+ * The matrix is drawn into [side] dp on screen; the canvas scales the finer
+ * raster down, so the QR is the same pattern at a readable resolution.
  */
 @Composable
-private fun ParcelFrameCanvas(frame: String, side: Dp, modifier: Modifier = Modifier) {
-    val matrix = remember(frame) { Qr.encode(frame, PARCEL_FRAME_SIZE_PX) }
+private fun ParcelFrameCanvas(
+    frame: String,
+    side: Dp,
+    rasterPx: Int,
+    modifier: Modifier = Modifier,
+) {
+    val matrix = remember(frame, rasterPx) { Qr.encode(frame, rasterPx) }
     Canvas(modifier = modifier.size(side)) {
         val scale = this.size.width / matrix.width
         drawRect(Color.White)

@@ -18,6 +18,7 @@ import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -74,6 +75,16 @@ private class KtorExchange(private val call: ApplicationCall) : HttpExchange {
     override suspend fun respondText(status: Int, contentType: String, body: String, headers: Map<String, String>) {
         headers.forEach { (name, value) -> call.response.headers.append(name, value) }
         call.respondText(body, ContentType.parse(contentType), HttpStatusCode.fromValue(status))
+    }
+
+    /**
+     * Byte-exact answer for the Flit download route. Headers are appended
+     * before the response is committed, same as the text-with-headers form;
+     * v2.2 routes never call this so their answers stay unchanged.
+     */
+    override suspend fun respondBytes(status: Int, contentType: String, bytes: ByteArray, headers: Map<String, String>) {
+        headers.forEach { (name, value) -> call.response.headers.append(name, value) }
+        call.respondBytes(bytes, ContentType.parse(contentType), HttpStatusCode.fromValue(status))
     }
 
     override suspend fun respondStatus(status: Int) {
@@ -135,6 +146,8 @@ class ProtocolServer(
                 post(Protocol.PATH_UPLOAD) { core.handle(KtorExchange(call)) }
                 post(Protocol.PATH_CANCEL) { core.handle(KtorExchange(call)) }
                 get(Protocol.PATH_PARTIAL) { core.handle(KtorExchange(call)) }
+                get(Protocol.PATH_DOWNLOAD_LIST) { core.handle(KtorExchange(call)) }
+                get(Protocol.PATH_DOWNLOAD_FILE) { core.handle(KtorExchange(call)) }
                 post(Protocol.PATH_PANIC) { core.handle(KtorExchange(call)) }
                 post(Protocol.PATH_CIRCLE_JOIN) { core.handle(KtorExchange(call)) }
                 post(Protocol.PATH_CIRCLE_SYNC) { core.handle(KtorExchange(call)) }

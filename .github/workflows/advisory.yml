@@ -1,0 +1,397 @@
+# Dependency advisory scan — companion to .github/workflows/rig.yml.
+#
+# What it does: resolves the Gradle dependency set for all four modules on the
+# repo's JDK 21 toolchain, extracts the declared pin set from the version
+# catalog, compares the resolved set against a recorded advisory ledger, and
+# publishes a dated Markdown report (with raw resolution evidence) as an
+# artifact. The ledger thresholds are hard-coded here on purpose: reading the
+# expected-safe version back out of the same catalog being checked would hide
+# drift.
+#
+# Network scope: checkout, toolchain setup and artifact upload stay with
+# GitHub Actions. Gradle reads metadata from the public repositories already
+# declared in settings.gradle.kts (google(), mavenCentral(), plugin portal),
+# exactly as rig.yml does. No dependency list, source or report is sent to any
+# advisory database, scanner, telemetry sink or other non-GitHub service, and
+# no third-party scanning action or API is used.
+#
+# Evidence label: the report is a point-in-time artifact, not CODE, PURE,
+# SIM-HARN or DEVICE evidence, and a clean result is not a security proof.
+name: advisory
+
+on:
+  schedule:
+    # Weekly, Monday 05:23 UTC. GitHub may delay scheduled runs under load.
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advisory
+  cancel-in-progress: false
+
+jobs:
+  advisory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Python 3.12 (report generator)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Android SDK (needed to configure :app)
+        uses: android-actions/setup-android@v3
+
+      - name: Android platform 36 and licenses
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" >/dev/null
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Report date
+        id: date
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Resolver init script (runner-local, not committed)
+        run: |
+          mkdir -p advisory/raw
+          cat > advisory-init.gradle <<'GROOVY'
+          // Emits module coordinates from a named configuration's resolution
+          // result. Resolution-result metadata is enough; no jar artifact is
+          // requested, so no module is compiled by this scan.
+          gradle.allprojects { p ->
+              p.tasks.register('dumpAdvisoryDependencies') {
+                  doLast {
+                      def cfgName = p.findProperty('flitAdvisoryConfiguration') ?: 'runtimeClasspath'
+                      def cfg = p.configurations.findByName(cfgName)
+                      if (cfg == null) {
+                          println "ADV\tMISSING\t${p.path}\t${cfgName}"
+                          return
+                      }
+                      cfg.incoming.resolutionResult.allDependencies.each { dep ->
+                          if (dep instanceof org.gradle.api.artifacts.result.ResolvedDependencyResult) {
+                              def id = dep.selected.id
+                              if (id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) {
+                                  println "ADV\tRESOLVED\t${p.path}\t${cfgName}\t${id.group}:${id.module}:${id.version}"
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          GROOVY
+
+      - name: Resolve JVM runtime classpaths
+        run: >
+          ./gradlew --no-daemon --stacktrace -I advisory-init.gradle
+          -PflitAdvisoryConfiguration=runtimeClasspath
+          dumpAdvisoryDependencies > advisory/raw/jvm-runtime.tsv
+
+      - name: Resolve JVM test runtime classpaths
+        run: >
+          ./gradlew --no-daemon --stacktrace -I advisory-init.gradle
+          -PflitAdvisoryConfiguration=testRuntimeClasspath
+          dumpAdvisoryDependencies > advisory/raw/jvm-test-runtime.tsv
+
+      - name: Resolve app release runtime classpath
+        run: >
+          ./gradlew --no-daemon --stacktrace -I advisory-init.gradle
+          -PflitAdvisoryConfiguration=releaseRuntimeClasspath
+          dumpAdvisoryDependencies > advisory/raw/app-release-runtime.tsv
+
+      - name: Generate dated advisory report
+        id: report
+        env:
+          ADVISORY_DATE: ${{ steps.date.outputs.date }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import hashlib
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          root = Path(".")
+          out = root / "advisory"
+          raw = out / "raw"
+          out.mkdir(exist_ok=True)
+          date = os.environ["ADVISORY_DATE"]
+          generated = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          sha = os.environ.get("GITHUB_SHA", "unknown")[:12]
+          server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+          repo_name = os.environ.get("GITHUB_REPOSITORY", "")
+          run_id = os.environ.get("GITHUB_RUN_ID", "")
+          run_url = f"{server}/{repo_name}/actions/runs/{run_id}" if repo_name and run_id else "local"
+
+          catalog = root / "gradle" / "libs.versions.toml"
+          root_build = root / "build.gradle.kts"
+          data = tomllib.loads(catalog.read_text(encoding="utf-8"))
+          versions = data.get("versions", {})
+          libraries = data.get("libraries", {})
+          plugins = data.get("plugins", {})
+          catalog_hash = hashlib.sha256(catalog.read_bytes()).hexdigest()[:16]
+          build_hash = hashlib.sha256(root_build.read_bytes()).hexdigest()[:16]
+
+          def configured_version(spec):
+              if isinstance(spec, dict):
+                  # tomllib expands `version.ref = "alias"` into a nested table.
+                  ver = spec.get("version")
+                  if isinstance(ver, dict):
+                      ref = ver.get("ref")
+                      if ref:
+                          return versions.get(ref, f"<missing ref {ref}>")
+                  elif ver is not None:
+                      return str(ver)
+                  return "platform/BOM"
+              return str(spec)
+
+          def module_of(spec):
+              if isinstance(spec, dict):
+                  return spec.get("module", "<no module>")
+              return str(spec)
+
+          # Root resolution rules are quoted verbatim from the source so the
+          # report records which rule produced the enforced versions.
+          rules = [
+              m.group(1)
+              for m in re.finditer(r'because\("([^"]+)"\)', root_build.read_text(encoding="utf-8"))
+          ]
+
+          # Machine-readable resolution output. Only ADV/RESOLVED lines count;
+          # Gradle's own task log and ADV/MISSING lines are ignored here but
+          # remain in the uploaded raw TSVs.
+          resolved = {}
+          for tsv in sorted(raw.glob("*.tsv")):
+              for line in tsv.read_text(encoding="utf-8").splitlines():
+                  cols = line.split("\t")
+                  if len(cols) >= 5 and cols[0] == "ADV" and cols[1] == "RESOLVED":
+                      coord = cols[4].strip()
+                      if coord:
+                          resolved.setdefault(coord, set()).add(f"{cols[2]} · {cols[3]}")
+
+          def vkey(value):
+              nums = re.findall(r"\d+", str(value))
+              return tuple(int(n) for n in nums) if nums else (0,)
+
+          def compare(left, right):
+              a, b = vkey(left), vkey(right)
+              width = max(len(a), len(b))
+              a += (0,) * (width - len(a))
+              b += (0,) * (width - len(b))
+              return (a > b) - (a < b)
+
+          # Thresholds are recorded here, not derived from the catalog under
+          # test. Sources are the repo's own pin-set and security records.
+          LEDGER = [
+              {
+                  "id": "FLIT-ADV-BC-PROV",
+                  "component": "org.bouncycastle:bcprov-jdk18on",
+                  "group": "org.bouncycastle", "names": ["bcprov-jdk18on"],
+                  "required": "1.87", "mode": "exact", "action": "UPGRADE-PINNED",
+                  "reason": "1.81.1 named as affected in gradle/libs.versions.toml:6-8; 1.87 published for both BC artifacts (docs/SECURITY.md:1711-1716).",
+              },
+              {
+                  "id": "FLIT-ADV-BC-PKIX",
+                  "component": "org.bouncycastle:bcpkix-jdk18on",
+                  "group": "org.bouncycastle", "names": ["bcpkix-jdk18on"],
+                  "required": "1.87", "mode": "exact", "action": "UPGRADE-PINNED",
+                  "reason": "Same 1.81.1 -> 1.87 upgrade applied to bcpkix-jdk18on (gradle/libs.versions.toml:6-8,33-34).",
+              },
+              {
+                  "id": "FLIT-ADV-NETTY-FLOOR",
+                  "component": "io.netty:* (all modules)",
+                  "group": "io.netty", "names": None,
+                  "required": "4.2.18.Final", "mode": "floor", "action": "FLOOR-ENFORCED",
+                  "reason": "Root resolutionStrategy forces every io.netty module to >= 4.2.18.Final over ktor 3.2.2's 4.2.2.Final request (build.gradle.kts:16-25).",
+              },
+              {
+                  "id": "FLIT-ADV-NETTY-PATCH",
+                  "component": "io.netty:* (single patch level)",
+                  "group": "io.netty", "names": None,
+                  "required": "4.2.21.Final", "mode": "exact", "action": "UPGRADE-PINNED",
+                  "reason": "One Netty patch level pinned for the whole group (gradle/libs.versions.toml:10; RELEASE_NOTES.md:19-21).",
+              },
+              {
+                  "id": "FLIT-ADV-KOTLIN-REFLECT",
+                  "component": "org.jetbrains.kotlin:kotlin-reflect",
+                  "group": "org.jetbrains.kotlin", "names": ["kotlin-reflect"],
+                  "required": "2.2.0", "mode": "exact", "action": "ALIGNED-TO-TOOLCHAIN",
+                  "reason": "kotlin-reflect must match the Kotlin compiler; resolution rule at build.gradle.kts:27-32.",
+              },
+          ]
+
+          # Written waivers go here with a reason and a review date. An empty
+          # registry means every ledger finding must be met by the pin/resolution.
+          WAIVERS = {
+              # "FLIT-ADV-XXX": "reason ...; review by YYYY-MM-DD",
+          }
+
+          ALIAS_ACTION = {
+              "bouncycastle": "UPGRADE-PINNED (1.81.1 affected)",
+              "netty": "UPGRADE-PINNED + FLOOR-ENFORCED (>= 4.2.18.Final)",
+              "kotlin": "ALIGNED (kotlin-reflect to toolchain)",
+          }
+
+          def hits_for(entry):
+              found = []
+              for coord, where in sorted(resolved.items()):
+                  group, name, version = coord.split(":", 2)
+                  if group == entry["group"] and (entry["names"] is None or name in entry["names"]):
+                      found.append((coord, version, where))
+              return found
+
+          drift = False
+          dispositions = []
+          for entry in LEDGER:
+              hits = hits_for(entry)
+              seen = sorted({v for _, v, _ in hits})
+              where = sorted({w for _, _, ws in hits for w in ws})
+              if not hits:
+                  status = "NOT-ON-RESOLVED-SETS"
+              elif entry["id"] in WAIVERS:
+                  status = f"WAIVED — {WAIVERS[entry['id']]}"
+              else:
+                  bad = [
+                      c for c, v, _ in hits
+                      if (compare(v, entry["required"]) < 0 if entry["mode"] == "floor"
+                          else compare(v, entry["required"]) != 0)
+                  ]
+                  if bad:
+                      drift = True
+                      status = "OPEN — DRIFT: " + ", ".join(bad)
+                  else:
+                      status = f"{entry['action']} — resolved {', '.join(seen)}"
+              dispositions.append((entry, status, seen, where))
+
+          lines = []
+          add = lines.append
+          add(f"# Dependency advisory report — {date}")
+          add("")
+          add(f"- Generated (UTC): {generated}")
+          add(f"- Commit: `{sha}`")
+          add(f"- Run: {run_url}")
+          add(f"- Catalog: `gradle/libs.versions.toml` sha256[0:16] `{catalog_hash}`")
+          add(f"- Root rules: `build.gradle.kts` sha256[0:16] `{build_hash}`")
+          add(f"- Drift: {'**DETECTED**' if drift else 'none detected against the recorded ledger'}")
+          add("- Evidence label: point-in-time artifact; not CODE, PURE, SIM-HARN or DEVICE evidence.")
+          add("")
+          add("## Scope and method")
+          add("")
+          add("All four modules were resolved on Temurin JDK 21 with the repo's Gradle wrapper via a")
+          add("runner-local init script that reads each configuration's resolution result (metadata only,")
+          add("no jar artifacts are requested and no module is compiled). Configurations scanned:")
+          add("`runtimeClasspath` and `testRuntimeClasspath` on `:protocol`, `:core`, `:harness`, and")
+          add("`releaseRuntimeClasspath` on `:app`. Configurations absent from a module are recorded as")
+          add("`ADV/MISSING` in the raw TSVs and skipped. No advisory database, scanner or telemetry")
+          add("service was contacted; the only non-GitHub egress was Gradle's public artifact metadata")
+          add("repositories declared in `settings.gradle.kts`, the same as `rig.yml`.")
+          add("")
+          add("## Pin set and disposition (`gradle/libs.versions.toml`)")
+          add("")
+          add("### Version aliases")
+          add("")
+          add("| alias | configured version | disposition |")
+          add("| --- | --- | --- |")
+          for alias, value in versions.items():
+              add(f"| `{alias}` | `{value}` | {ALIAS_ACTION.get(alias, 'NO-RECORDED-ADVISORY')} |")
+          add("")
+          add("### Libraries")
+          add("")
+          add("| alias | module | configured version | resolved versions observed |")
+          add("| --- | --- | --- | --- |")
+          for alias, spec in libraries.items():
+              module = module_of(spec)
+              seen = sorted({c.split(":", 2)[2] for c in resolved if ":".join(c.split(":", 2)[:2]) == module})
+              add(f"| `{alias}` | `{module}` | `{configured_version(spec)}` | {', '.join(seen) if seen else 'not on scanned classpaths'} |")
+          add("")
+          add("### Plugins")
+          add("")
+          add("| alias | plugin id | configured version |")
+          add("| --- | --- | --- |")
+          for alias, spec in plugins.items():
+              plugin_id = spec.get("id", "<no id>") if isinstance(spec, dict) else str(spec)
+              add(f"| `{alias}` | `{plugin_id}` | `{configured_version(spec)}` |")
+          add("")
+          add("## Enforced resolution rules (`build.gradle.kts`)")
+          add("")
+          if rules:
+              for reason in rules:
+                  add(f"- {reason}")
+          else:
+              add("- No `because(...)` resolution rules found; re-check the source if this is unexpected.")
+          add("")
+          add("## Advisories and dispositions")
+          add("")
+          add("Thresholds below are recorded in this workflow, independent of the catalog being checked.")
+          add("A disposition is an upgrade (pin/floor/align), a written waiver, or an open drift finding.")
+          add("")
+          add("| id | component | required | mode | resolved | seen in | disposition | reason |")
+          add("| --- | --- | --- | --- | --- | --- | --- | --- |")
+          for entry, status, seen, where in dispositions:
+              add(
+                  f"| `{entry['id']}` | `{entry['component']}` | `{entry['required']}` | "
+                  f"{entry['mode']} | {', '.join(seen) if seen else '—'} | "
+                  f"{', '.join(where) if where else '—'} | {status} | {entry['reason']} |"
+              )
+          add("")
+          add(f"Waivers recorded: {len(WAIVERS)}.")
+          add("")
+          add("## Resolved dependency set")
+          add("")
+          add(f"{len(resolved)} distinct module coordinates resolved across the scanned classpaths.")
+          add("")
+          add("| coordinate | seen in |")
+          add("| --- | --- |")
+          for coord, where in sorted(resolved.items()):
+              add(f"| `{coord}` | {', '.join(sorted(where))} |")
+          add("")
+          add("## Limitations")
+          add("")
+          add("This report compares one resolved pin set on one date against the recorded ledger. It")
+          add("does not prove the absence of unpublished advisories, and a catalog entry with")
+          add("`NO-RECORDED-ADVISORY` is not a claim that the component is advisory-free. Unknown")
+          add("advisories, unpublished findings and components outside the scanned classpaths are out")
+          add("of scope. No DEVICE, radio, network-exposure or security-proof claim is made.")
+          add("")
+
+          report_name = f"report-{date}.md"
+          report_path = out / report_name
+          report_path.write_text("\n".join(lines), encoding="utf-8")
+          text = "\n".join(lines) + "\n"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(text)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh:
+              gh.write(f"drift={'true' if drift else 'false'}\n")
+              gh.write(f"report={report_path}\n")
+          print(f"wrote {report_path}; drift={'true' if drift else 'false'}")
+          PY
+
+      - name: Dated advisory artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: advisory-report-${{ steps.date.outputs.date }}
+          path: |
+            advisory/report-*.md
+            advisory/raw/*.tsv
+          if-no-files-found: error
+
+      - name: Drift gate
+        if: steps.report.outputs.drift == 'true'
+        run: |
+          echo "::error::Resolved dependencies drifted from the recorded advisory dispositions; see the dated report artifact."
+          exit 1

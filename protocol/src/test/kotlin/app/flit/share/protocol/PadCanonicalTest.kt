@@ -282,6 +282,7 @@ class PadCanonicalTest {
                 "API_ROOT", "FLIT_ROOT", "PATH_INFO", "PATH_REGISTER",
                 "PATH_PREPARE_UPLOAD", "PATH_UPLOAD", "PATH_CANCEL", "PATH_PARTIAL",
                 "PATH_PANIC", "PATH_CIRCLE_JOIN", "PATH_CIRCLE_SYNC",
+                "PATH_DOWNLOAD_LIST", "PATH_DOWNLOAD_FILE",
             ),
             routeFields,
         )
@@ -289,6 +290,7 @@ class PadCanonicalTest {
             setOf(
                 "HEADER_PANIC_CERT", "HEADER_CIRCLE_CERT", "HEADER_PREPARE_CERT",
                 "HEADER_PREPARE_SIG", "HEADER_FLIT_CLIENT", "HEADER_FLIT_REFUSAL",
+                "HEADER_DOWNLOAD_TOKEN", "HEADER_DOWNLOAD_SHA256",
             ),
             Protocol::class.java.declaredFields.map { it.name }.filter { it.startsWith("HEADER_") }.toSet(),
         )

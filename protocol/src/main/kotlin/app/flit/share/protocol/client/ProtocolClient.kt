@@ -4,6 +4,8 @@ import app.flit.share.protocol.Protocol
 import app.flit.share.protocol.circle.CircleEvent
 import app.flit.share.protocol.model.CircleRequest
 import app.flit.share.protocol.model.CircleResponse
+import app.flit.share.protocol.model.DownloadFile
+import app.flit.share.protocol.model.DownloadListResponse
 import app.flit.share.protocol.model.FileInfo
 import app.flit.share.protocol.model.PanicAlert
 import app.flit.share.protocol.model.PartialInfo
@@ -19,6 +21,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayInputStream
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
@@ -115,6 +118,77 @@ class ProtocolClient(
                 ),
             )
         }
+
+    /**
+     * Flit-only bounded catalogue fetch. A refusal (any non-200 status, a
+     * dead carrier or a malformed body) is an honest null — never a thrown
+     * exception the caller has to interpret. [SendTarget.expectServerFp] is
+     * passed to the carrier so the pin is checked before any request byte.
+     */
+    suspend fun downloadList(
+        target: SendTarget,
+        token: String,
+        timeoutMs: Long = 2500,
+    ): DownloadListResponse? = withTimeoutOrNull(timeoutMs) {
+        runCatching {
+            val response = http.exchange(
+                method = "GET", host = target.ip, port = target.port, tls = target.tls,
+                relayFor = target.relayFor,
+                expectServerFp = target.expectServerFp,
+                pathAndQuery = Protocol.PATH_DOWNLOAD_LIST,
+                headers = mapOf(Protocol.HEADER_DOWNLOAD_TOKEN to token),
+                timeoutMs = timeoutMs,
+            )
+            if (response.status != 200) null else json<DownloadListResponse>(response)
+        }.getOrNull()
+    }
+
+    /**
+     * Flit-only byte fetch for one catalogue row. True only for a 200 whose
+     * body digest BOTH matches the digest advertised in [file] and the digest
+     * the host put in [Protocol.HEADER_DOWNLOAD_SHA256]. [onBytes] is invoked
+     * once, and only after both checks pass, so a corrupt or substituted body
+     * never reaches a caller-owned destination file.
+     */
+    suspend fun downloadFile(
+        target: SendTarget,
+        token: String,
+        file: DownloadFile,
+        onBytes: (ByteArray) -> Unit,
+        timeoutMs: Long = 60_000,
+    ): Boolean = withTimeoutOrNull(timeoutMs) {
+        val response = runCatching {
+            http.exchange(
+                method = "GET", host = target.ip, port = target.port, tls = target.tls,
+                relayFor = target.relayFor,
+                expectServerFp = target.expectServerFp,
+                pathAndQuery = "${Protocol.PATH_DOWNLOAD_FILE}?id=${enc(file.id)}",
+                headers = mapOf(Protocol.HEADER_DOWNLOAD_TOKEN to token),
+                timeoutMs = timeoutMs,
+            )
+        }.getOrNull() ?: return@withTimeoutOrNull false
+        if (response.status != 200) return@withTimeoutOrNull false
+        // Never materialize a body larger than the row advertised, even from
+        // a pinned host. Refuse before hashing or handing bytes to a sink.
+        if (file.size < 0 || response.body.size.toLong() != file.size ||
+            response.body.size > app.flit.share.protocol.server.DownloadCatalogue.MAX_FILE_BYTES
+        ) return@withTimeoutOrNull false
+
+        val headerSha = response.headers[Protocol.HEADER_DOWNLOAD_SHA256.lowercase()]?.trim()
+        if (headerSha.isNullOrEmpty() || headerSha.length != 64 ||
+            headerSha.any { c -> c !in '0'..'9' && c !in 'a'..'f' && c !in 'A'..'F' }
+        ) {
+            return@withTimeoutOrNull false
+        }
+        val bodySha = sha256Hex { ByteArrayInputStream(response.body) }
+        if (!bodySha.equals(file.sha256.trim(), ignoreCase = true) ||
+            !bodySha.equals(headerSha, ignoreCase = true)
+        ) {
+            return@withTimeoutOrNull false
+        }
+        onBytes(response.body)
+        true
+    } ?: false
 
     /**
      * Flit-only panic route. A blank [PanicAlert.sig] is signed here with our

@@ -67,8 +67,9 @@ object ParcelCli {
     /** Dense frames can be unreadable at 768px; encode escalates the *whole*
      * frame set to this size when any frame fails its round-trip — never a mix. */
     private const val LARGE_IMAGE_SIZE = 1024
-    /** A third escalation for dense frames when the JVM is under suite load. */
-    private const val LARGEST_IMAGE_SIZE = 1536
+    /** Escalations for dense frames when the JVM is under suite load. */
+    private const val LARGEST_IMAGE_SIZE = 2048
+    private val RENDER_RASTERS = intArrayOf(IMAGE_SIZE, LARGE_IMAGE_SIZE, 1536, LARGEST_IMAGE_SIZE)
     private const val MARGIN = 2
     /** Decode hints: try hard, and look only for the QR format we wrote. */
     private val DECODE_HINTS: Map<DecodeHintType, Any> = mapOf(
@@ -354,15 +355,19 @@ object ParcelCli {
      */
     private fun renderFrames(frames: List<String>): Pair<Int, List<BufferedImage>> {
         var failed = -1
-        for (size in intArrayOf(IMAGE_SIZE, LARGE_IMAGE_SIZE, LARGEST_IMAGE_SIZE)) {
-            val images = frames.map { render(it, size) }
-            val bad = images.indices.firstOrNull { readFrame(images[it]) != frames[it] }
-            if (bad == null) return size to images
-            failed = bad
+        for (size in RENDER_RASTERS) {
+            // Probe one frame at a time: holding every frame at every raster
+            // made the full rig memory-sensitive and caused decode flakes.
+            var all = true
+            for ((i, frame) in frames.withIndex()) {
+                val image = render(frame, size)
+                if (readFrame(image) != frame) { failed = i; all = false; break }
+            }
+            if (all) return size to frames.map { render(it, size) }
         }
         throw ParcelCliFailure(
             EXIT_BAD_ARGS,
-            "frame ${failed + 1} did not survive QR round-trip at ${IMAGE_SIZE}px, ${LARGE_IMAGE_SIZE}px or ${LARGEST_IMAGE_SIZE}px — nothing further written",
+            "frame ${failed + 1} did not survive QR round-trip at ${RENDER_RASTERS.joinToString()}px — nothing further written",
         )
     }
 

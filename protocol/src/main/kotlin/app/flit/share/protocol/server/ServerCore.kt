@@ -4,6 +4,8 @@ import app.flit.share.protocol.Protocol
 import app.flit.share.protocol.circle.CircleCore
 import app.flit.share.protocol.model.CircleRequest
 import app.flit.share.protocol.model.CircleResponse
+import app.flit.share.protocol.model.DownloadFile
+import app.flit.share.protocol.model.DownloadListResponse
 import app.flit.share.protocol.model.FileInfo
 import app.flit.share.protocol.model.PanicAlert
 import app.flit.share.protocol.model.PartialInfo
@@ -18,10 +20,17 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
@@ -103,6 +112,18 @@ interface ServerDelegate {
      */
     fun onCircle(request: CircleRequest, ip: String = ""): CircleResponse =
         CircleResponse(ok = false, reason = "Circle support not enabled")
+
+    /**
+     * Flit-only download decision, keyed by the bearer token the caller sent.
+     * [DownloadGrantResult.Unset] is the default and is NOT a grant: it only
+     * reaches the bounded catalogue when the host explicitly opts in with
+     * [ServerConfig.downloadGrantByDefault]. [DownloadGrantResult.Deny] is an
+     * unconditional refusal; returning it can never widen access.
+     */
+    fun downloadGrant(token: String): DownloadGrantResult = DownloadGrantResult.Unset
+
+    /** Telemetry hook only: a served file was fully read and digest-verified. */
+    fun onDownloadServed(fileId: String, bytes: Long, origin: String) {}
 }
 
 data class ServerConfig(
@@ -137,6 +158,30 @@ data class ServerConfig(
      * [IncomingSink.done] must be safe to call exactly once.
      */
     val incomingSink: ((fileId: String, info: FileInfo) -> IncomingSink?)? = null,
+
+    /**
+     * Host-side download feature. All three must hold for anything to be
+     * served: a directory, a runtime gate and a non-blank token supplier.
+     * Every default here is off; `downloadApiEnabled` above remains the v2.2
+     * browser-API capability and is never set by this feature.
+     */
+    val shareDir: Path? = null,
+    val downloadGate: () -> Boolean = { false },
+    val downloadToken: () -> String? = { null },
+
+    /**
+     * Explicit opt-in: when the delegate returns Unset, serve the bounded
+     * catalogue over [shareDir]. Off by default so a host that only wired a
+     * directory cannot accidentally publish it. The CLI sets this on purpose.
+     */
+    val downloadGrantByDefault: Boolean = false,
+
+    /**
+     * Download routes are LAN-only by default. A pipe/relay carrier must set
+     * this explicitly; the origin gate then accepts labels that are not
+     * literal LAN IPs (the 8 MiB pipe body cap still applies).
+     */
+    val downloadViaRelay: Boolean = false,
 )
 
 /** Caller-owned destination stream for one incoming file. */
@@ -144,6 +189,60 @@ class IncomingSink(
     val open: OutputStream,
     val done: (ok: Boolean) -> Unit,
 )
+
+/**
+ * Wrong-token memory for the download routes. Bounded by origin (the same
+ * stable carrier label the rest of the server uses), bounded in entries, and
+ * pruned by time — a flood of made-up origins cannot grow it without limit
+ * and a bad actor cannot lock out an honest peer from another origin.
+ */
+internal class DownloadFailureLimiter {
+    internal class Bucket(var count: Int, val firstMs: Long)
+
+    private val map = LinkedHashMap<String, Bucket>()
+    private val lock = Any()
+
+    fun blocked(origin: String, nowMs: Long = System.currentTimeMillis()): Boolean = synchronized(lock) {
+        prune(nowMs)
+        val bucket = map[origin]
+        bucket != null && bucket.count >= MAX_FAILURES && nowMs - bucket.firstMs <= WINDOW_MS
+    }
+
+    /** A valid token clears this origin's failure history immediately. */
+    fun clear(origin: String) {
+        synchronized(lock) { map.remove(origin) }
+    }
+
+    /** Exposed for the bounded-map assertion in the route tests. */
+    internal fun entryCount(): Int = synchronized(lock) { map.size }
+
+    fun record(origin: String, nowMs: Long = System.currentTimeMillis()) = synchronized(lock) {
+        prune(nowMs)
+        val bucket = map[origin]
+        if (bucket == null || nowMs - bucket.firstMs > WINDOW_MS) {
+            map[origin] = Bucket(1, nowMs)
+        } else {
+            bucket.count++
+        }
+        while (map.size > CAP) {
+            map.remove(map.entries.first().key)
+        }
+    }
+
+    private fun prune(nowMs: Long) {
+        val it = map.entries.iterator()
+        while (it.hasNext()) {
+            val (_, bucket) = it.next()
+            if (nowMs - bucket.firstMs > WINDOW_MS) it.remove()
+        }
+    }
+
+    companion object {
+        const val MAX_FAILURES = 10
+        const val WINDOW_MS = 60_000L
+        const val CAP = 4096
+    }
+}
 
 /**
  * Interrupted uploads kept on disk, keyed by content identity token
@@ -245,6 +344,17 @@ internal const val STALE_SESSION_MS = 10_000L
 
 private const val MIME_JSON = "application/json"
 private const val MIME_TEXT = "text/plain"
+private const val MIME_OCTET_STREAM = "application/octet-stream"
+
+// Fixed download refusal bodies. Nothing derived from the request — token,
+// id, path, fingerprint or body — is ever interpolated into an answer.
+private const val DOWNLOAD_REFUSED = "Forbidden"
+private const val DOWNLOAD_BAD_TOKEN = "Invalid download token"
+private const val DOWNLOAD_BAD_ID = "Invalid file id"
+private const val DOWNLOAD_NOT_FOUND = "Not found"
+private const val DOWNLOAD_TOO_LARGE = "File too large"
+private const val DOWNLOAD_LIST_TOO_LARGE = "Listing too large"
+private const val DOWNLOAD_ERROR = "Unknown error"
 
 /**
  * The whole LocalSend v2.2 server semantics — routes, session machinery,
@@ -261,6 +371,14 @@ class ServerCore(
     private val mutex = Mutex()
     private var session: ActiveSession? = null
     private val parts = PartRegistry()
+
+    /** Per-origin wrong-token memory; independent of the upload machinery. */
+    private val downloadFailures = DownloadFailureLimiter()
+
+    /** At most this many file bodies are buffered at once, on any carrier. */
+    private val downloadSlots = Semaphore(DOWNLOAD_CONCURRENCY)
+    /** Catalogue scans hash the share; bound them away from request threads. */
+    private val catalogueSlots = Semaphore(DOWNLOAD_CATALOGUE_CONCURRENCY)
 
     /** The TCP listener reports its resolved port here after binding. */
     @Volatile
@@ -304,6 +422,8 @@ class ServerCore(
             x.method == "POST" && x.path == Protocol.PATH_UPLOAD -> uploadRoute(x)
             x.method == "POST" && x.path == Protocol.PATH_CANCEL -> cancelRoute(x)
             x.method == "GET" && x.path == Protocol.PATH_PARTIAL -> partialRoute(x)
+            x.method == "GET" && x.path == Protocol.PATH_DOWNLOAD_LIST -> downloadListRoute(x)
+            x.method == "GET" && x.path == Protocol.PATH_DOWNLOAD_FILE -> downloadFileRoute(x)
             x.method == "POST" && x.path == Protocol.PATH_PANIC -> panicRoute(x)
             x.method == "POST" && x.path == Protocol.PATH_CIRCLE_JOIN -> circleRoute(x)
             x.method == "POST" && x.path == Protocol.PATH_CIRCLE_SYNC -> circleRoute(x)
@@ -1046,6 +1166,204 @@ class ServerCore(
         }
     }
 
+    // ---- Flit-only download routes -------------------------------------------------------
+
+    /**
+     * Gate, origin, bearer and grant check shared by both routes. Returns a
+     * grant only after all four pass; every refusal answers exactly once with
+     * a fixed string — no token, id, path, body or fingerprint is echoed.
+     * Suppliers are read per request so a host can close the gate or revoke
+     * the token without restarting the listener.
+     */
+    private suspend fun downloadAuthorize(x: HttpExchange): DownloadGrant? {
+        val root = config.shareDir
+        val open = runCatching { config.downloadGate() }.getOrDefault(false)
+        val expected = runCatching { config.downloadToken() }.getOrNull()
+        if (root == null || !open || expected.isNullOrBlank()) {
+            x.respondStatus(404) // feature is off — indistinguishable from no route
+            return null
+        }
+
+        // LAN-only by default. A pipe/relay with no literal LAN IP needs the
+        // explicit opt-in; validRegisterOrigin supplies the LAN range rule.
+        if (!config.downloadViaRelay) {
+            val origin = x.origin.trim()
+            if (origin.isEmpty() || !literalIpOrigin(origin) || !validRegisterOrigin(origin)) {
+                x.respondText(403, MIME_TEXT, DOWNLOAD_REFUSED)
+                return null
+            }
+        }
+
+        val presented = x.header(Protocol.HEADER_DOWNLOAD_TOKEN)?.trim()
+        if (presented.isNullOrEmpty() || presented.length > MAX_DOWNLOAD_TOKEN_CHARS ||
+            presented.any { c ->
+                c !in 'A'..'Z' && c !in 'a'..'z' && c !in '0'..'9' && c != '_' && c != '-'
+            }
+        ) {
+            x.respondText(400, MIME_TEXT, DOWNLOAD_BAD_TOKEN)
+            return null
+        }
+
+        // Throttle before any digest comparison and before any disk work.
+        if (downloadFailures.blocked(x.origin)) {
+            x.respondText(403, MIME_TEXT, DOWNLOAD_REFUSED)
+            return null
+        }
+        if (!MessageDigest.isEqual(
+                expected.toByteArray(Charsets.UTF_8),
+                presented.toByteArray(Charsets.UTF_8),
+            )
+        ) {
+            downloadFailures.record(x.origin)
+            x.respondText(403, MIME_TEXT, DOWNLOAD_REFUSED)
+            return null
+        }
+        // A correct bearer clears this origin's wrong-token history.
+        downloadFailures.clear(x.origin)
+
+        // Fail closed: a delegate that throws has not granted anything.
+        val decision = runCatching { delegate.downloadGrant(presented) }
+            .getOrDefault(DownloadGrantResult.Deny)
+        return when (decision) {
+            is DownloadGrantResult.Allow -> decision.grant
+            DownloadGrantResult.Deny -> {
+                x.respondText(403, MIME_TEXT, DOWNLOAD_REFUSED)
+                null
+            }
+            DownloadGrantResult.Unset -> {
+                if (config.downloadGrantByDefault) {
+                    val catalogue = DownloadCatalogue.list(root)
+                    DownloadGrant(
+                        files = catalogue.files,
+                        // Re-confine the snapshotted row; do not re-list (and
+                        // re-hash the whole share) for every single fetch.
+                        open = { id ->
+                            catalogue.files.firstOrNull { it.id == id }
+                                ?.let { DownloadCatalogue.openRow(root, it) }
+                        },
+                        omitted = catalogue.omitted,
+                    )
+                } else {
+                    x.respondText(403, MIME_TEXT, DOWNLOAD_REFUSED)
+                    null
+                }
+            }
+        }
+    }
+
+    private suspend fun downloadListRoute(x: HttpExchange) {
+        catalogueSlots.withPermit {
+            withContext(Dispatchers.IO) { downloadListGuarded(x) }
+        }
+    }
+
+    private suspend fun downloadListGuarded(x: HttpExchange) {
+        val grant = downloadAuthorize(x) ?: return
+        // The wire shape is the same DTO the client decodes — never a bare
+        // array. expiresAtMs was removed from the DTO in this slice, so the
+        // only fields here are `files` and `omitted`.
+        val response = DownloadListResponse(files = grant.files, omitted = grant.omitted)
+        val body = runCatching { WireJson.encode(response) }.getOrNull()
+        if (body == null || body.toByteArray(Charsets.UTF_8).size > DownloadCatalogue.MAX_LIST_BYTES) {
+            x.respondText(413, MIME_TEXT, DOWNLOAD_LIST_TOO_LARGE)
+            return
+        }
+        x.respondText(200, MIME_JSON, body)
+    }
+
+    private sealed class ReadDownload {
+        class Ok(val bytes: ByteArray, val sha256: String, val count: Long) : ReadDownload()
+        data object TooLarge : ReadDownload()
+        data object Mismatch : ReadDownload()
+    }
+
+    /** Bounds how much a single file body may occupy in memory on this carrier. */
+    private suspend fun downloadFileRoute(x: HttpExchange) {
+        downloadSlots.withPermit { downloadFileGuarded(x) }
+    }
+
+    private suspend fun downloadFileGuarded(x: HttpExchange) {
+        val grant = downloadAuthorize(x) ?: return
+        val id = x.query("id")?.trim()
+        if (id.isNullOrEmpty() || id.length > MAX_DOWNLOAD_ID_CHARS) {
+            x.respondText(400, MIME_TEXT, DOWNLOAD_BAD_ID)
+            return
+        }
+        val row = grant.files.firstOrNull { it.id == id }
+        if (row == null) {
+            x.respondText(404, MIME_TEXT, DOWNLOAD_NOT_FOUND)
+            return
+        }
+        val cap = minOf(DownloadCatalogue.MAX_FILE_BYTES, x.maxBinaryResponseBytes)
+        if (row.size < 0 || row.size > cap) {
+            x.respondText(413, MIME_TEXT, DOWNLOAD_TOO_LARGE)
+            return
+        }
+        val input = runCatching { grant.open(id) }.getOrNull()
+        if (input == null) {
+            x.respondText(404, MIME_TEXT, DOWNLOAD_NOT_FOUND)
+            return
+        }
+        val result = try {
+            readDownload(input, row, cap)
+        } catch (e: CancellationException) {
+            runCatching { input.close() }
+            throw e
+        } catch (_: Throwable) {
+            runCatching { input.close() }
+            null
+        }
+        when (result) {
+            null -> {
+                x.respondText(500, MIME_TEXT, DOWNLOAD_ERROR)
+                return
+            }
+            ReadDownload.TooLarge -> {
+                runCatching { input.close() }
+                x.respondText(413, MIME_TEXT, DOWNLOAD_TOO_LARGE)
+                return
+            }
+            ReadDownload.Mismatch -> {
+                runCatching { input.close() }
+                x.respondText(500, MIME_TEXT, DOWNLOAD_ERROR)
+                return
+            }
+            is ReadDownload.Ok -> Unit
+        }
+        val served = result as ReadDownload.Ok
+        if (!validSha256Hex(served.sha256)) {
+            runCatching { input.close() }
+            x.respondText(500, MIME_TEXT, DOWNLOAD_ERROR)
+            return
+        }
+        x.respondBytes(
+            200, MIME_OCTET_STREAM, served.bytes,
+            mapOf(Protocol.HEADER_DOWNLOAD_SHA256 to served.sha256),
+        )
+        runCatching { delegate.onDownloadServed(id, served.count, x.origin) }
+        runCatching { input.close() }
+    }
+
+    /** Reads a bounded body and re-verifies it against the advertised row. */
+    private fun readDownload(input: InputStream, row: DownloadFile, cap: Long): ReadDownload {
+        val md = MessageDigest.getInstance("SHA-256")
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > cap) return ReadDownload.TooLarge
+            out.write(buf, 0, n)
+            md.update(buf, 0, n)
+        }
+        if (total != row.size) return ReadDownload.Mismatch
+        val digest = md.digest().joinToString("") { "%02x".format(it) }
+        if (!digest.equals(row.sha256.trim(), ignoreCase = true)) return ReadDownload.Mismatch
+        return ReadDownload.Ok(out.toByteArray(), digest, total)
+    }
+
     /**
      * Flit-only panic route. The sender's self-signed cert travels in a
      * header and is pinned under its own SHA-256 DER: a claimed senderFp is
@@ -1312,6 +1630,40 @@ class ServerCore(
 
         /** Upper bound on a register alias; blanks and control chars are refused. */
         const val MAX_REGISTER_ALIAS_CHARS = 128
+
+        /** Download wire bounds: a short bearer token and a content-derived id. */
+        const val MAX_DOWNLOAD_TOKEN_CHARS = 64
+        const val MAX_DOWNLOAD_ID_CHARS = 128
+
+        /** Simultaneous file bodies protected by [downloadSlots]. */
+        const val DOWNLOAD_CONCURRENCY = 4
+        /** Simultaneous catalogue scans; each hashes up to 20 × 256 MiB. */
+        const val DOWNLOAD_CATALOGUE_CONCURRENCY = 2
+
+        /** The digest header on a download answer is exactly 64 hex chars. */
+        internal fun validSha256Hex(value: String): Boolean =
+            value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+
+        /**
+         * A literal LAN IP, as opposed to a pipe label or a hostname. Used
+         * with [validRegisterOrigin] so downloads stay LAN-only unless the
+         * host opted into relay/pipe origins.
+         */
+        private fun literalIpOrigin(value: String): Boolean {
+            if (value.isEmpty() || value.length > 128 || value.any { it.isISOControl() }) return false
+            val parts = value.split('.')
+            val ipv4 = parts.size == 4 && parts.all { part ->
+                val octet = part.toIntOrNull()
+                octet != null && part.length <= 3 && octet in 0..255
+            }
+            val ipv6 = value.contains(':') &&
+                value.all {
+                    it.isDigit() || it in 'a'..'f' || it in 'A'..'F' ||
+                        it == ':' || it == '.' || it == '%'
+                } &&
+                (value.contains("::") || value.split(':').count { it.isNotEmpty() } == 8)
+            return ipv4 || ipv6
+        }
 
         /**
          * Register accepts only a 64-hex SHA-256 fingerprint after trimming.

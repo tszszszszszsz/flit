@@ -85,6 +85,29 @@ interface HttpExchange {
         headers: Map<String, String>,
     ) = respondText(status, contentType, body)
 
+    /**
+     * Binary response ([status], [contentType], exact [bytes]) with extra
+     * headers. Additive with a throwing default: carriers and test doubles
+     * that only ever speak text keep compiling unchanged; a route that needs
+     * to emit bytes fails loudly until its carrier opts in. The two real
+     * carriers (TCP/ktor and the pipe/Bluetooth binder) override it.
+     */
+    suspend fun respondBytes(
+        status: Int,
+        contentType: String,
+        bytes: ByteArray,
+        headers: Map<String, String> = emptyMap(),
+    ): Unit = error("binary response not supported by this carrier")
+
+    /**
+     * Largest binary response body this carrier is willing to buffer at
+     * once. TCP/ktor keeps the full protocol cap; a pipe carrier (Bluetooth,
+     * relay) lowers it so a 256 MiB row is never copied into a pipe's memory.
+     * Additive with a default, so every existing carrier and test double
+     * stays unchanged.
+     */
+    val maxBinaryResponseBytes: Long get() = 256L * 1024 * 1024
+
     /** Status-only response, empty body. */
     suspend fun respondStatus(status: Int)
 }
