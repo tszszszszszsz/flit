@@ -5,7 +5,7 @@ host-side download slice. The wire contract is `docs/CONTRACTS.md` §27, the CLI
 syntax is `docs/OPERATIONS.md` §2.5 and the planned test classes are
 `docs/TESTING.md` §4.11. The slice is in implementation and not shipped. No
 fresh JUnit XML, assembly, device walk or release exists for it, and the
-1,195-test inventory predates it (`docs/STATUS.md`, `docs/CONTRACTS.md` §27.7).
+1,306-test inventory predates it (`docs/STATUS.md`, `docs/CONTRACTS.md` §27.7).
 Nothing below records a passed interop result.
 
 ## What the v2.2 browser download API defines
@@ -108,7 +108,7 @@ already held. No case in this table has been run for the slice.
 ## Evidence status for this record
 
 The plan assigns labels to cases; it does not supply results. Until fresh XML
-exists, the test inventory stays at 463 + 187 + 257 + 252 = 1,195
+exists, the test inventory stays at 463 + 187 + 257 + 399 = 1,306
 (`docs/TESTING.md` §4.11; `docs/STATUS.md`, "Evidence boundary"). I1, I2, I3 and
 I5 are in-process or local-reference observations at SIM-HARN or below; I4 is
 the only case that can produce DEVICE evidence, and it has not been walked. I6

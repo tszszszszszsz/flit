@@ -4,7 +4,7 @@
 
 This section records the state when the plan was written. The repository now
 has four JVM test locations: `protocol/` (443 cases), `core/` (167),
-`app/src/test` (254) and `harness/` (108), totalling 1,195 in the current green
+`app/src/test` (254) and `harness/` (108), totalling 1,306 in the current green
 XML. The 362/324/92 figures were the three-module baseline at that layer and
 are historical. `:core` exists; `ui-common` and `:desktop` are planned.
 
