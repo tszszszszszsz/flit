@@ -115,8 +115,8 @@ File drops push bytes through `sendFiles`; the signed announcement alone did not
 | GUI desktop | planned, not built; the earlier scope cut is superseded by [docs/roadmap/desktop-app.md](roadmap/desktop-app.md); non-profit constraints apply unchanged |
 
 `v0.3.2` is the planned security closeout release, not a published one. The
-inventory at the last recorded four-module test XML is 1,024 tests (463 protocol +
-187 core + 257 app + 117 harness), zero failures, errors and skips; the release assembly is green after the R8 keep-rule fix. The prepare
+inventory at the last recorded four-module test XML is 1,128 tests (463 protocol +
+187 core + 257 app + 221 harness), zero failures, errors and skips; the release assembly is green after the R8 keep-rule fix. The prepare
 gate and relay defaults are opt-in or default-safe: both prepare gates stay off
 so v2.2 senders are unaffected, and `flit-cli relay` binds loopback unless a
 strong token and an explicit host are supplied. Dependency pins moved to

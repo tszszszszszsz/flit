@@ -139,8 +139,8 @@ optional and separate from the Phase 1 paste path.
 
 ## Tests
 
-The historical 778 baseline was superseded by the four-module XML of 1,024
-(463 + 187 + 257 + 117); a moved case keeps its assertion. Moving
+The historical 778 baseline was superseded by the four-module XML of 1,128
+(463 + 187 + 257 + 221); a moved case keeps its assertion. Moving
 a seam is not a reason to drop a case. New cases raise the total, so the
 baseline is a floor and not a target count.
 

@@ -15,7 +15,7 @@ observation.
 
 Counts come from the JUnit XML of the last full four-module run, cross-checked
 with source `@Test` annotations. That run recorded 463 protocol + 187 core +
-257 app + 117 harness = 1,024 cases with zero failures, zero errors and zero
+257 app + 221 harness = 1,128 cases with zero failures, zero errors and zero
 skipped cases. The zero-skipped value is an observation with
 `FLIT_HARNESS_HOME` unset; one harness gate also depends on POSIX file
 attribute availability. The figures are historical for this layer because the release

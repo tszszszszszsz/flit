@@ -181,8 +181,8 @@ checks are kept.
 ## Re-baseline point
 
 The historical baseline at plan time was 778 tests: 362 protocol + 324 app +
-92 harness. The current four-module XML inventory is 1,024 (463 protocol + 187
-core + 257 app + 117 harness) with zero failures, errors and skipped cases
+92 harness. The current four-module XML inventory is 1,128 (463 protocol + 187
+core + 257 app + 221 harness) with zero failures, errors and skipped cases
 (`docs/TESTING.md:108-113,204-224`; `docs/QUALITY-CONFIDENCE.md:22-30`). It is a
 floor for the desktop wave, not a target count.
 
@@ -200,7 +200,7 @@ The re-baseline updates `docs/TESTING.md` §2, §3 and the verification record,
 the count comment at `.github/workflows/rig.yml:1-3`, and the scale paragraph in
 `docs/QUALITY-CONFIDENCE.md`, alongside the completion note for that layer.
 Earlier totals — 302, 588, 714, 769 and 773 — stay labelled historical, and
-778 is historical; the current figure is 1,024 = 463 + 187 + 257 + 117 from green XML. Until a desktop
+778 is historical; the current figure is 1,128 = 463 + 187 + 257 + 221 from green XML. Until a desktop
 module exists and its tests run, this document claims no desktop binary,
 desktop test result or device observation.
 

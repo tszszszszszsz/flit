@@ -19,8 +19,8 @@ not turn it into evidence.
 | SIM-HARN | In-process runs over production endpoints — `ProtocolClient`, `ServerCore`/`LinkServer` and `RelayServer` with real TLS inside a pipe. PNG frames are rendered and decoded on one box. | A radio path, a second physical phone, a camera, or peer-side confirmation outside that box. A CLI-only exercise with no phone observation stays at this level. |
 | DEVICE | An observation on physical hardware with logcat, UI capture, state files or a digest read tied to a phone-centred walk. | Anything not captured in that run. The recorded walks use one phone, one build and one session; they do not establish a larger mesh, a second phone, timing, throughput or power beyond the specific figures captured. Absence of an expected line is an observation; absence of a whole step is recorded as not verified. |
 
-The current green test inventory is 1,024 tests — 463 protocol, 187 core, 257
-app, 117 harness — from the four test tasks with zero failures, errors and
+The current green test inventory is 1,128 tests — 463 protocol, 187 core, 257
+app, 221 harness — from the four test tasks with zero failures, errors and
 skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That figure is PURE and SIM-HARN evidence for the seams and

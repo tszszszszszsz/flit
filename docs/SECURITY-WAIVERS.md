@@ -18,7 +18,7 @@ fingerprint exchange was not subverted. The evidence labels are those in
 of a rule or reducer, SIM-HARN is an in-process run over production endpoints,
 DEVICE is an observation on physical hardware with an attached log. The
 weakest label governing a claim is the one recorded. The last full four-module
-XML records 1,024 cases (463 protocol, 187 core, 257 app, 117 harness) with zero
+XML records 1,128 cases (463 protocol, 187 core, 257 app, 221 harness) with zero
 failures, errors and skipped cases; it predates the host-download slice, so no
 case count for that slice is asserted here. No absolute security claim is made
 for any entry.
@@ -191,7 +191,7 @@ belong to earlier observations: the 2026-11-24 relay kill/resume walk, the
 2026-11-26 three-node baseline walk and a QR v2 paste log. The rig has one
 phone and no second phone, camera-capture rig or radio measurement path, so no
 two-phone mesh, real RFCOMM, Wi-Fi Aware, camera QR or battery row is recorded
-for the current build. The 1,024 XML is a JVM and in-process inventory with no
+for the current build. The 1,128 XML is a JVM and in-process inventory with no
 hardware measurement (`docs/SECURITY.md:11`, `:1857`).
 
 **Residual risk.** Phone lifecycle behavior, real Wi-Fi and Bluetooth radio

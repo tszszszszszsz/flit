@@ -6,8 +6,8 @@
 The historical full-suite count was **778 tests**: 362 protocol + 324 app + 92
 harness in the three-module layout, and the same total in the first four-module
 projection of 362 protocol + 112 core + 212 app + 92 harness. After the security
-closeout wave the last recorded four-module test XML is **1,024 tests**, split as
-463 protocol + 187 core + 257 app + 117 harness, with zero failures, zero errors
+closeout wave the last recorded four-module test XML is **1,128 tests**, split as
+463 protocol + 187 core + 257 app + 221 harness, with zero failures, zero errors
 and zero skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That XML is the current inventory and the projected split
@@ -469,8 +469,8 @@ flit-cli get  <ip[:port]|alias|code> --host-fp FP --token T --dest DIR (--id ID 
 - `host`: `--dir` sets the served root, default `flit-share`; `shareDir` starts
   null in `ServerConfig`, and both download routes answer `404` until a folder,
   the gate and a non-blank token are all present. `--token` sets the expected
-  value; when absent, `DownloadToken.mint()` supplies one. Startup prints the
-  token and a LAN URL and joins the existing shutdown hook.
+  value; when absent, `DownloadToken.mint()` supplies one. Startup prints one `flit://get?…` download code containing the LAN address,
+  TLS pin and token, and joins the existing shutdown hook.
 - `list`: prints one `id size sha256 fileName` row per served file. A refusal
   prints no token, absolute path or full fingerprint.
 - `get`: takes ids from the list output and writes each into `--dest` under a
@@ -757,8 +757,8 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :app
     :app:assembleRelease :harness:installDist
 ```
 
-Projected/last-green inventory: 1,024 tests (463 protocol + 187 core + 257 app +
-117 harness) from the last recorded four-module test XML, with zero failures,
+Projected/last-green inventory: 1,128 tests (463 protocol + 187 core + 257 app +
+221 harness) from the last recorded four-module test XML, with zero failures,
 zero errors and zero skipped cases. The earlier four-module projection (362 +
 112 + 212 + 92) and the three-module split (362 + 324 + 92) are historical, both
 778; the current split adds the security-wave cases. The release assembly is green after the R8 keep-rule fix; no finished-release claim follows from it. CI runs the same task set at
