@@ -4,8 +4,8 @@
 
 This section describes changes that have landed in source; it is not a finished
 release. Build files still declare `0.3.1` (code 4), and no `v0.3.2` artifact has
-been assembled here. The last recorded four-module test XML shows 1,128 tests (463
-protocol + 187 core + 257 app + 221 harness) with zero failures, zero errors and
+been assembled here. The last recorded four-module test XML shows 1,195 tests (463
+protocol + 187 core + 257 app + 252 harness) with zero failures, zero errors and
 zero skipped cases; the release assembly is green after the R8 keep-rule fix.
 
 The prepare gate binds a Flit-marked sender's declared fingerprint to a signed

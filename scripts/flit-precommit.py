@@ -36,7 +36,7 @@ DOC_FILES = [
     ".github/workflows/rig.yml",
 ]
 
-CURRENT_COUNT = 1128
+CURRENT_COUNT = 1195
 HISTORICAL = ("778", "769", "714", "588", "302", "356", "519")
 STALE_CLAIMS = [
     "no green claim is made",

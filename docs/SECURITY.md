@@ -18,7 +18,7 @@
   SDK 37) with attached log, UI or state from a phone-centred walk. A CLI-only
   run stays SIM-HARN; a walk is claimed only where a completion note records one.
 
-Rig status: 463 protocol + 187 core + 257 app + 221 harness = 1,128 tests, 0
+Rig status: 463 protocol + 187 core + 257 app + 252 harness = 1,195 tests, 0
 failures, 0 errors, 0 skipped in the last full green test XML (2026-11-28,
 `docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip

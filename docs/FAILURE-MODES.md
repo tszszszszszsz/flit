@@ -13,7 +13,7 @@
 | **SIM/HARN** | Harness test or `bt-sim` run against the production client/server over in-process pipes or loopback TLS. The dated roadmap and CLI tables write this tag as SIM-HARN. |
 | **DEVICE** | An observation on physical hardware with attached logcat, UI, state or digest from a phone-centred walk. A CLI-only or in-process run stays SIM-HARN. The dated walks are cited; nothing else is claimed as walked. |
 
-Current rig state: **463 protocol + 187 core + 257 app + 221 harness = 1,128
+Current rig state: **463 protocol + 187 core + 257 app + 252 harness = 1,195
 tests, 0 failures, 0 errors, 0 skipped**, from the last full green test XML
 (2026-11-28, `docs/TESTING.md` §1). That result covers the four test tasks; the release assembly is also green
 after the R8 keep-rule change. The 769 figure (359 + 323 + 87), the 714 figure
@@ -1044,7 +1044,7 @@ observation.
 The patches across protocol, core, app and harness add the refusals below. Each
 row states what retries, what concludes and what is kept. Evidence is CODE plus
 JVM PURE or in-process SIM/HARN; no row claims DEVICE, and none is a security
-proof. The 1,128-test inventory (`docs/TESTING.md` §1) is a test count, not a
+proof. The 1,195-test inventory (`docs/TESTING.md` §1) is a test count, not a
 device observation.
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
@@ -1432,7 +1432,7 @@ None changes a shipped contract.
     payload-cap and round-trip escalation rows are CODE and PURE/SIM-HARN. A
     signed JOIN proof, the fold-time authority gate, CLI host pinning and QR
     frame escalation are not recorded from a phone or a second physical phone.
-    The 769-test inventory is historical; the current count is 1,128 (§ top).
+    The 769-test inventory is historical; the current count is 1,195 (§ top).
 19. **The 2026-11-28 security closeout is evidence-bounded.** The §3.17 refusals
     are CODE plus PURE/SIM/HARN; no device walk or security proof is attached.
     A durable pin source is not implemented — persisted rows hold fingerprints,
