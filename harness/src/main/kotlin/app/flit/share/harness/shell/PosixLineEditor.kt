@@ -284,7 +284,9 @@ internal class PosixLineEditor(
     /** One menu line; only the selected row carries a tone in a colour theme. */
     private fun menuRowText(index: Int, width: Int): String {
         val row = menuRows[index]
-        val text = "  " + row.name.padEnd(width) + "  " + row.group + "  " + row.helpLine
+        // Compact: name + group only, bounded width so no row can wrap and
+        // corrupt the in-place redraw on a narrow terminal.
+        val text = ("  " + row.name.padEnd(width) + "  " + row.group).take(MAX_MENU_COLS)
         val tone = if (index == menuIndex) Tone.SELECTED else Tone.PLAIN
         return theme.render(tone, text)
     }
@@ -412,5 +414,7 @@ internal class PosixLineEditor(
         const val ESC = "\u001B"
         /** A small scrolling dropdown window, not the whole command list. */
         const val DEFAULT_MENU_ROWS = 8
+        /** Bound on a rendered menu row so no terminal width can wrap it. */
+        const val MAX_MENU_COLS = 78
     }
 }
