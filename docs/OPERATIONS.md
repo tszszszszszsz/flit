@@ -6,8 +6,8 @@
 The historical full-suite count was **778 tests**: 362 protocol + 324 app + 92
 harness in the three-module layout, and the same total in the first four-module
 projection of 362 protocol + 112 core + 212 app + 92 harness. After the security
-closeout wave the last recorded four-module test XML is **1,479 tests**, split as
-463 protocol + 187 core + 257 app + 572 harness, with zero failures, zero errors
+closeout wave the last recorded four-module test XML is **1,539 tests**, split as
+463 protocol + 187 core + 257 app + 632 harness, with zero failures, zero errors
 and zero skipped cases. The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That XML is the current inventory and the projected split
@@ -542,8 +542,9 @@ non-empty value (including `0`), `TERM=dumb` and an unknown `TERM` select a plai
 theme. Plain mode emits no ESC byte and drops injected ISO control bytes from
 peer-supplied text while keeping printable text byte-identical; colour mode
 uses one fixed 16-colour SGR set with a reset suffix. Numbered selection and
-number-key entry are the reachable selectors; arrow-key cursor movement is
-parked and there is no raw-mode dependency.
+number-key entry are the reachable selectors in plain mode. On an interactive
+TTY a slash menu with arrow-key navigation is reachable; raw-mode input is
+confined to a real stdin TTY and plain output still emits no ESC byte.
 
 **Bounded peer view.** One listen-only discovery daemon runs per session and is
 stopped at `exit`; interrupting `find` does not stop it. `peers` renders the
@@ -883,8 +884,8 @@ source env.sh && ./gradlew :protocol:test :core:test :app:testDebugUnitTest :app
     :app:assembleRelease :harness:installDist
 ```
 
-Projected/last-green inventory: 1,479 tests (463 protocol + 187 core + 257 app +
-572 harness) from the last recorded four-module test XML, with zero failures,
+Projected/last-green inventory: 1,539 tests (463 protocol + 187 core + 257 app +
+632 harness) from the last recorded four-module test XML, with zero failures,
 zero errors and zero skipped cases. The earlier four-module projection (362 +
 112 + 212 + 92) and the three-module split (362 + 324 + 92) are historical, both
 778; the current split adds the security-wave cases. The release assembly is green after the R8 keep-rule fix; no finished-release claim follows from it. CI runs the same task set at
@@ -1174,7 +1175,10 @@ FLIT_HARNESS_HOME=$PWD/s flit-cli send <FP> ./shot.jpg --relay 127.0.0.1:53318 -
 A `serve` typed in the shell starts the real one-shot receiver as one bounded
 child helper: it announces on the network, so a phone running a separate
 identity lists this box under Nearby devices. `serve status` reports the
-helper phase and `serve stop` ends it; `exit` also stops it. A box-only check
+helper phase and `serve stop` ends it; `exit` also stops it. The child runs with
+`simpleLogger=warn`, so framework `INFO` lines do not flood the prompt, and the
+prompt is redrawn after a background burst so typed input stays on a visible
+line. A box-only check
 with two `FLIT_HARNESS_HOME` values saw the shell's `serve` announced and
 listed by a separate `flit-cli discover`.
 

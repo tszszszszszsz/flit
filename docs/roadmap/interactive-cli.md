@@ -76,8 +76,9 @@ decisions bind the implementation. A slice that contradicts one of them is super
    TTY probe. When `FLIT_TTY` is unset, a `/proc/self/fd/1` probe is authoritative; if
    that probe is unavailable, detection returns plain, not `System.console()`. `NO_COLOR`
    (non-empty, including `0`), `TERM=dumb` and unknown `TERM` disable color. Numbered
-   selection and number-key entry are the reachable selectors. Arrow-key cursor movement
-   is parked; no raw-mode dependency.
+   selection and number-key entry are the reachable selectors in plain mode. On an
+   interactive TTY a slash menu with arrow-key navigation is reachable; raw-mode
+   input is confined to that TTY.
 8. **Secret handling.** One `ShellRedaction.render` choke point masks tokens, ticket
    URIs, 64-hex pins, invites and group keys before any sink. Hidden input goes through
    `ReplIO.readSecret`, not a global `System.console()` call. A download ticket is shown
@@ -200,6 +201,6 @@ against the current APK remains a separate later gate and is not part of this pl
 - Whether `remember invite/key` values are transient-only or persisted under the 0600
   store; default is transient.
 - Whether `find --sweep` ships in the first wave; default is yes behind explicit command.
-- Whether a terminal library is ever accepted for raw-mode selectors; default is no.
+- Raw-mode input uses the POSIX `stty` utility on a real stdin TTY; no terminal library is accepted (default no).
 - Whether the four-module XML scanner is extended if a new module is ever proposed;
   default is no new module for this plan.

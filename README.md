@@ -45,7 +45,7 @@ slice. No build, test run, assembly or release exists for it. Contract:
 
 **Planned release:** `v0.3.2` is planned for the security closeout wave. Build files still
 declare `0.3.1` (code 4); no `v0.3.2` release has been assembled. The last recorded four-module
-test XML shows 1,479 tests (463 protocol + 187 core + 257 app + 572 harness) with zero failures,
+test XML shows 1,539 tests (463 protocol + 187 core + 257 app + 632 harness) with zero failures,
 errors or skips, while the release assembly is green. No desktop app is
 part of this release.
 

@@ -304,6 +304,44 @@ class ReplTest {
     }
 
     @Test
+    fun `editor replaces readLine and is closed exactly once by the guarded runner`() {
+        val lines = ArrayDeque(listOf("help", "exit"))
+        var closes = 0
+        var cleanup = 0
+        val editor = object : InteractiveLineSource {
+            override fun readLine(): String? = if (lines.isEmpty()) null else lines.removeFirst()
+            override fun close() { closes++ }
+        }
+        val h = harness()
+        val io = h.io.copy(editor = editor)
+        val seen = mutableListOf<List<String>>()
+        val repl = Repl(builtins, { tokens, _ -> seen += tokens; 0 }, io, interactivePlain, "flit")
+        val status = runReplGuarded({ repl.run() }, editor) { cleanup++ }
+        assertEquals(0, status)
+        assertEquals(listOf(listOf("help")), seen)
+        assertEquals(0, h.reads, "the editor must replace the line reader")
+        assertEquals(1, closes)
+        assertEquals(1, cleanup)
+        assertNoEsc(h.out + h.err)
+    }
+
+    @Test
+    fun `guarded runner closes the editor even when the loop throws`() {
+        var closes = 0
+        var cleanup = 0
+        val editor = object : InteractiveLineSource {
+            override fun readLine(): String? = null
+            override fun close() { closes++ }
+        }
+        val failure = runCatching {
+            runReplGuarded({ throw IllegalStateException("boom") }, editor) { cleanup++ }
+        }
+        assertTrue(failure.isFailure)
+        assertEquals(1, closes)
+        assertEquals(1, cleanup)
+    }
+
+    @Test
     fun `run stops on an exit alias without dispatching it`() {
         val h = harness("q")
         val seen = mutableListOf<List<String>>()

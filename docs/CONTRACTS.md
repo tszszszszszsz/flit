@@ -896,8 +896,8 @@ trust and replay reasoning in [Security](SECURITY.md).
 | **Interactive shell (local)** | CODE for the installed launcher, registry, injected sinks, hidden input, redaction choke point, consent tiers and the child-process one-shot bridge (§28); PURE for the lexer/registry/theme/session/redaction seams; SIM-HARN for the piped installed-launcher and PTY smokes. No device walk is attached to the shell and no security proof is claimed. |
 | **Not verified** | A real phone-to-phone RFCOMM transfer (no second phone; bench box has no Bluetooth adapter); a Circle mesh larger than three identities; multi-hop panic forwarding on real devices; Wi-Fi Aware (feature absent on the rig phone). General multi-peer outbound phone→host Circle fan-out is test-evidenced with an injected carrier; the single-peer phone→CLI case has a narrow DEVICE row at `docs/TESTING.md` §6. No device walk is attached to the JOIN proof, the fold-time authority gate, the CLI host pin or any 2026-11-28 security-wave gate. A durable pin source is not implemented, replay state is process-local, and trust gates stay opt-in and off by default; none of these observations is a security proof. No device walk is attached to the interactive shell; a PTY smoke is SIM-HARN and is not a security observation (§28). |
 
-The last full green JUnit XML records 463 protocol + 187 core + 257 app + 572
-harness = 1,479 tests with zero failures, zero errors and zero skipped
+The last full green JUnit XML records 463 protocol + 187 core + 257 app + 632
+harness = 1,539 tests with zero failures, zero errors and zero skipped
 (`docs/TESTING.md` §1). The zero-skipped value is an observation with `FLIT_HARNESS_HOME`
 unset and POSIX file attributes available; harness `assumeTrue` gates can skip
 otherwise. That result covers the four test tasks only; the full rig rerun, including `:app:assembleDebug`, `:app:assembleRelease`,
@@ -2780,7 +2780,7 @@ stock LocalSend v2.2 peer sees the same bytes it saw before the move (§2, §4).
 
 At the 2027-01-11 layer the 112 core and 212 app figures were source-inventory
 projections. The current four-module JUnit XML records 463 protocol + 187 core
-+ 257 app + 572 harness = 1,479 tests with zero failures, zero errors and zero
++ 257 app + 632 harness = 1,539 tests with zero failures, zero errors and zero
 skipped (`docs/TESTING.md` §1).
 
 CODE covers the source-level facts: the JVM-only module in the build, the ten
@@ -2827,7 +2827,7 @@ slice is a PC host: `flit-cli host` serves a bounded, opt-in folder over the
 existing Flit wire; `flit-cli list` and `flit-cli get` fetch from it. Phone
 hosting is a later slice. At this record the slice is planned and in
 implementation, not shipped: no source, route registration, test result or
-assembly for it has been integrated or verified. The 1,479-test inventory (§10)
+assembly for it has been integrated or verified. The 1,539-test inventory (§10)
 is the last recorded four-module XML and predates the slice. No `v0.3.2`
 release is assembled by it.
 
@@ -3022,7 +3022,9 @@ as authoritative, including an explicit negative value; when it is unset, a
 `/dev/console` grants interactivity. If both signals are missing the result is
 `PLAIN`, never `System.console()`. A non-empty `NO_COLOR`, `TERM=dumb` or an
 unknown `TERM` disables color; numbered selection and number-key entry are the
-reachable selectors, and arrow-key raw-mode selectors are parked.
+reachable selectors; on an interactive TTY a slash menu with arrow-key
+navigation is reachable. Plain output still emits no ESC byte and raw-mode
+input is confined to a real stdin TTY.
 
 The greeting and prompt name only the CLI and `help` / `exit`. A command status
 is an `Int`, never a version. No shell line prints a version, a tag, a full
@@ -3146,9 +3148,9 @@ The following are recorded, not advertised as working shell flows:
 - `circle rekey` has no command, usage line or action; `parse-qr` and `bt-sim`
   are one-shot-only boundaries (`parse-qr` raw output is not routed through the
   shell redactor, and `bt-sim` calls `exitProcess`).
-- Arrow-key selectors are parked; numbered selection and number-key entry are
-  the reachable selectors. Peer removal is a boundary and `forget` only clears
-  secrets.
+- A slash menu with arrow-key navigation is reachable on an interactive TTY;
+  numbered selection and number-key entry remain the reachable selectors in
+  plain mode. Peer removal is a boundary and `forget` only clears secrets.
 - A host ticket is handed to the operator once, only on an interactive
   terminal; piped output masks the token and shortens the fingerprint.
 - No version or tag is printed from shell output; no secret, ticket in full

@@ -1,6 +1,20 @@
 package app.flit.share.harness.shell
 
 /**
+ * Optional line source for a real interactive terminal. Injected only by the
+ * launcher when a real TTY is present. When null, [ReplIo.readLine] is used
+ * exactly as before. Terminal state is owned by the editor and restored in
+ * [close], which is idempotent.
+ */
+interface InteractiveLineSource {
+    /** One line, or null at EOF, Ctrl-C or Ctrl-D. */
+    fun readLine(): String?
+
+    /** Restore terminal state; safe to call more than once. */
+    fun close()
+}
+
+/**
  * Every stream the read-eval-print loop touches. [readLine] returns null at EOF;
  * [readSecret] is never called by the loop itself, only by injected command
  * handlers that need hidden input. The same sinks are handed to [dispatch] so
@@ -16,7 +30,28 @@ data class ReplIo(
      */
     val rawOut: (String) -> Unit = { out(it) },
     val readSecret: ((String) -> CharArray?)? = null,
+    /** Raw terminal line source. Null keeps the readLine path exactly as before. */
+    val editor: InteractiveLineSource? = null,
 )
+
+/**
+ * Run the loop with guaranteed terminal restore. The editor is closed before
+ * the launcher's own cleanup, even when [run] throws, so a raw-mode session
+ * never leaves the caller's terminal altered.
+ */
+internal fun runReplGuarded(
+    run: () -> Int,
+    editor: InteractiveLineSource?,
+    cleanup: () -> Unit,
+): Int = try {
+    run()
+} finally {
+    try {
+        editor?.close()
+    } finally {
+        cleanup()
+    }
+}
 
 /** Whether the loop should read another line or return to the launcher. */
 enum class Control { CONTINUE, EXIT }
@@ -54,7 +89,8 @@ class Repl(
         while (true) {
             val prompt = ShellPrompt.text(theme, cliName)
             if (prompt.isNotEmpty()) io.rawOut(prompt)
-            val line = io.readLine()
+            val editor = io.editor
+            val line = if (editor != null) editor.readLine() else io.readLine()
             if (line == null) {
                 // EOF ends the loop with status 0. It is not a command result:
                 // lastStatus is deliberately left exactly as step() set it.

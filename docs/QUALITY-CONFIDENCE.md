@@ -19,7 +19,7 @@ not turn it into evidence.
 | SIM-HARN | In-process runs over production endpoints — `ProtocolClient`, `ServerCore`/`LinkServer` and `RelayServer` with real TLS inside a pipe. PNG frames are rendered and decoded on one box. A piped installed-`flit` launcher smoke (Tier B) and a PTY smoke (Tier C) of the interactive shell are SIM-HARN; a Tier C result is recorded only when a PTY is available. | A radio path, a second physical phone, a camera, or peer-side confirmation outside that box. A CLI-only exercise with no phone observation stays at this level. |
 | DEVICE | An observation on physical hardware with logcat, UI capture, state files or a digest read tied to a phone-centred walk. | Anything not captured in that run. The recorded walks use one phone, one build and one session; they do not establish a larger mesh, a second phone, timing, throughput or power beyond the specific figures captured. Absence of an expected line is an observation; absence of a whole step is recorded as not verified. |
 
-Last recorded XML (2027-02-10): 1,479 = 463 protocol + 187 core + 257 app + 572
+Last recorded XML (2027-02-12): 1,539 = 463 protocol + 187 core + 257 app + 632
 harness, zero failures/errors/skipped from the fresh four-module run after the
 shell landed. The zero-skipped value is an observation with
 `FLIT_HARNESS_HOME` unset and POSIX file attributes available; harness
@@ -274,9 +274,9 @@ instruction-only and last. `circle rekey` has no command, usage line or
 `CircleRequest` action; rotation stays host-side on departure. `DownloadCli.host`
 hardcodes its prepare gates off, so `gates` changes only shell-local display
 state and prints that boundary; both gates on would additionally need the same
-fingerprint in both rosters. Arrow-key cursor movement is parked: numbered
-selection and number-key entry are the reachable selectors, with no raw-mode
-dependency. No remote part list is exposed. These are boundaries, not working
+fingerprint in both rosters. A slash menu with arrow-key navigation is reachable
+on an interactive TTY (SIM-HARN); numbered selection and number-key entry remain
+the reachable selectors in plain mode, and raw mode is confined to that TTY. No remote part list is exposed. These are boundaries, not working
 shell routes.
 
 **Host stop is not graceful teardown (open boundary).** The shell's host runtime

@@ -6,12 +6,16 @@ import app.flit.share.harness.shell.Repl
 import app.flit.share.harness.shell.ReplIo
 import app.flit.share.harness.shell.Session
 import app.flit.share.harness.shell.PeerCache
+import app.flit.share.harness.shell.PosixLineEditor
+import app.flit.share.harness.shell.runReplGuarded
 import app.flit.share.harness.shell.ShellCommands
 import app.flit.share.harness.shell.ShellDiscoveryCommands
 import app.flit.share.harness.shell.ShellDownloadFlow
 import app.flit.share.harness.shell.ShellGetFlow
 import app.flit.share.harness.shell.ShellSendFlow
 import app.flit.share.harness.shell.ShellHelp
+import app.flit.share.harness.shell.ShellHistory
+import app.flit.share.harness.shell.ShellPrompt
 import app.flit.share.harness.shell.ShellRedact
 import app.flit.share.harness.shell.ShellPanicCommands
 import app.flit.share.harness.shell.ShellRelayCommands
@@ -109,7 +113,25 @@ fun main(argv: Array<String>) {
     // is non-suspend, so a bounded inner runBlocking bridges each command; the
     // collector itself never wraps a suspend call in runCatching.
     val history = ArrayDeque<String>()
-    val hostRuntime = HostRuntime(io, theme, session)
+    val hostRuntime = HostRuntime(io, theme, session, reprompt = {
+        io.rawOut(ShellPrompt.text(theme, "flit"))
+    })
+    // Raw input only on a real stdin TTY. A piped session keeps the original
+    // readLine path byte-for-byte, even when FLIT_TTY=1 came from stdout.
+    val editor = if (theme.interactive && stdinIsTty()) {
+        runCatching { PosixLineEditor(io, registry, history, theme) }.getOrNull()
+    } else null
+    val replIo = if (editor == null) io else io.copy(
+        editor = editor,
+        // Guided answers and hidden input live on fd 0 too. Route ordinary
+        // answers through the editor and restore the terminal before a
+        // password read so Console.readPassword keeps its canonical contract.
+        readLine = { editor.readLine() },
+        readSecret = { prompt ->
+            editor.close()
+            io.readSecret?.invoke(prompt)
+        },
+    )
     val status = runBlocking {
         val collector = startCollector(io, theme)
         val dispatch: suspend (List<String>, ReplIo) -> Int = { tokens, sinks ->
@@ -117,10 +139,11 @@ fun main(argv: Array<String>) {
         }
         val repl = Repl(registry, { tokens, sinks ->
             kotlinx.coroutines.runBlocking { dispatch(tokens, sinks) }
-        }, io, theme)
-        try {
-            repl.run()
-        } finally {
+        }, replIo, theme)
+        runReplGuarded(
+            { repl.run() },
+            editor,
+        ) {
             collector.stop()
             hostRuntime.stop()
         }
@@ -147,9 +170,16 @@ internal suspend fun shellDispatch(
 ): Int {
     val host = hostRuntime ?: HostRuntime(sinks, theme, session)
     val first = tokens.firstOrNull().orEmpty().lowercase(Locale.ROOT)
-    if (first.isNotBlank()) {
-        if (history.size >= MAX_HISTORY) history.removeFirst()
-        history.addLast(first)
+    // Only a registered, available, control-free canonical name is replayable.
+    // A pasted ticket, a bare pin or an escape-bearing token is never stored.
+    val canonical = registry.resolve(first)?.name?.takeIf { name ->
+        name.isNotBlank() && name.length <= 128 && name.none { it.isISOControl() } &&
+            registry.resolve(name)?.available == true
+    }
+    if (canonical != null) {
+        val next = ShellHistory.append(history.toList(), canonical)
+        history.clear()
+        history.addAll(next)
     }
     val grouped = when (first) {
         "circle" -> {
@@ -230,7 +260,9 @@ internal suspend fun shellDispatch(
             call = { argv -> oneShot(argv, sinks, "panic failed", session) },
         )
         name == "history" -> {
-            history.forEach(sinks.out)
+            history.forEach { line ->
+                sinks.out(theme.renderSafe(Tone.VALUE, line, session.secrets()))
+            }
             0
         }
         name == "forget" -> {
@@ -365,6 +397,8 @@ internal class HostRuntime(
     private val io: ReplIo,
     private val theme: Theme,
     private val session: Session,
+    /** Redraw the prompt after background output so input stays on a visible line. */
+    private val reprompt: () -> Unit = {},
 ) {
     @Volatile private var process: Process? = null
     @Volatile private var handoffShown = false
@@ -380,8 +414,10 @@ internal class HostRuntime(
         val java = System.getProperty("java.home") + "/bin/java"
         val cp = System.getProperty("java.class.path")
         val child = try {
-            ProcessBuilder(listOf(java, "-cp", cp, "app.flit.share.harness.HarnessKt") + argv)
-                .redirectErrorStream(true).start()
+            ProcessBuilder(
+                listOf(java, "-Dorg.slf4j.simpleLogger.defaultLogLevel=warn", "-cp", cp,
+                    "app.flit.share.harness.HarnessKt") + argv,
+            ).redirectErrorStream(true).start()
         } catch (_: Exception) {
             return 1
         }
@@ -389,14 +425,24 @@ internal class HostRuntime(
         label = jobLabel
         Thread {
             try {
-                child.inputStream.bufferedReader().lineSequence().forEach { line ->
+                val reader = child.inputStream.bufferedReader()
+                fun emit(line: String) {
                     val isTicket = line.contains("download code flit://get?")
-                    if (handoffTicket && isTicket && theme.interactive && !handoffShown) {
+                    val text = if (handoffTicket && isTicket && theme.interactive && !handoffShown) {
                         handoffShown = true
-                        io.out(line)
-                    } else {
-                        io.out(ShellRedact.scrub(line, session.secrets()))
-                    }
+                        line
+                    } else ShellRedact.scrub(line, session.secrets())
+                    if (theme.interactive) io.out("")
+                    io.out(text)
+                }
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    emit(line)
+                    // Drain lines already buffered so one burst gets one prompt.
+                    while (reader.ready()) emit(reader.readLine() ?: break)
+                    // The prompt was printed raw before this background burst;
+                    // without a redraw the user has no visible input line.
+                    if (theme.interactive) reprompt()
                 }
             } catch (_: Exception) {
                 // A destroyed child ends the stream; no status is inferred here.
@@ -472,7 +518,8 @@ private fun runOneShot(argv: List<String>, io: ReplIo, failureBody: String, secr
         val java = System.getProperty("java.home") + "/bin/java"
         val cp = System.getProperty("java.class.path")
         val proc = ProcessBuilder(
-            listOf(java, "-cp", cp, "app.flit.share.harness.HarnessKt") + argv,
+            listOf(java, "-Dorg.slf4j.simpleLogger.defaultLogLevel=warn", "-cp", cp,
+                "app.flit.share.harness.HarnessKt") + argv,
         ).redirectErrorStream(true).start()
         proc.inputStream.bufferedReader().readLines().forEach { line ->
             io.out(ShellRedact.scrub(line, secrets))
@@ -490,6 +537,17 @@ private fun oneShotMain(argv: Array<String>) {
     val method = facade.getMethod("main", Array<String>::class.java)
     method.invoke(null, argv as Any)
 }
+
+/**
+ * fd0 TTY probe. FLIT_TTY comes from stdout and cannot authorize raw input;
+ * this checks the stream that actually supplies keystrokes. Fail closed when
+ * the Linux proc link is unavailable.
+ */
+private fun stdinIsTty(): Boolean = runCatching {
+    java.nio.file.Files.readSymbolicLink(java.nio.file.Path.of("/proc/self/fd/0")).toString().trim()
+}.getOrNull()?.let { target ->
+    target.startsWith("/dev/pts/") || target.startsWith("/dev/tty") || target == "/dev/console"
+} ?: false
 
 private fun environment(): TermEnv = TermEnv(
     flitTty = System.getenv("FLIT_TTY"),
@@ -528,7 +586,7 @@ private fun dispatchBuiltin(
             io.out(theme.render(Tone.VALUE, "pin=${shown.currentPeerFp ?: "<unset>"}"))
             return 0
         }
-        "history", "complete" -> {
+        "complete" -> {
             val prefix = tokens.getOrNull(1).orEmpty()
             registry.completions(prefix).forEach(io.out)
             return 0

@@ -14,7 +14,7 @@
 | **DEVICE** | An observation on physical hardware with attached logcat, UI, state or digest from a phone-centred walk. A CLI-only or in-process run stays SIM-HARN. The dated walks are cited; nothing else is claimed as walked. |
 
 Current rig state: last recorded XML (2026-11-28, `docs/TESTING.md` §1) —
-**463 protocol + 187 core + 257 app + 572 harness = 1,479 tests, 0 failures, 0
+**463 protocol + 187 core + 257 app + 632 harness = 1,539 tests, 0 failures, 0
 errors, 0 skipped** from the fresh four-module run after the shell landed. That result covers the four test tasks;
 the release assembly is also recorded green after the R8 keep-rule change. The 769 figure (359 + 323 + 87), the 714 figure
 (330 + 309 + 75) and the three-module 778 green figure are historical; the older
@@ -1055,7 +1055,7 @@ observation.
 The patches across protocol, core, app and harness add the refusals below. Each
 row states what retries, what concludes and what is kept. Evidence is CODE plus
 JVM PURE or in-process SIM/HARN; no row claims DEVICE, and none is a security
-proof. The 1,479-test inventory (`docs/TESTING.md` §1) is a test count, not a
+proof. The 1,539-test inventory (`docs/TESTING.md` §1) is a test count, not a
 device observation.
 
 | Condition | Retries? | Concludes? | Keeps bytes? | Drops? | Evidence |
@@ -1123,7 +1123,7 @@ proof; the counts for these classes are in the fresh four-module XML in
 | `circle rekey` | no | not a command: no dispatch branch, usage line or `CircleRequest` action; rotation stays host-side on departure | live key and roster unchanged | nothing | CODE `ShellCircleCommands`, `ShellSocialGateGuard`; PURE `ShellCircleCommandsTest`, `ShellSocialGateGuardTest` |
 | Remote resume inventory requested by the shell | no | none exposed; `ServerCore` holds a token-keyed `PartRegistry`, but the shell offers no remote part list and `get` is non-resumable | local `.part` on interruption is deleted and retried from start | the interrupted part | CODE `ResumeStatusView`, `ShellGetFlow`; PURE `ResumeStatusViewTest`, `ShellGetFlowTest` |
 | `host` stop via `stop`/`close` | no | only interrupts the helper thread and marks the session abandoned; it cannot close the `ProtocolServer` or `UdpDiscovery` owned by `DownloadCli.host` | sockets stay bound until JVM exit; a later start on the same ports can fail to rebind | no graceful teardown | CODE `ShellHostSession`; PURE `ShellHostSessionTest` |
-| Arrow-key cursor movement | no | parked; numbered selection and number-key entry are the reachable selectors, with no raw-mode dependency | nothing moved | nothing | CODE `DownloadTable`, `PeerViews`, `Theme`; PURE `DownloadTableTest`, `PeerViewsTest`, `ThemeTest` |
+| Slash-menu arrow navigation | TTY only | available on an interactive TTY; selection submits a bare command name and closes the menu, with no synthesized flag or action | nothing moved until the submitted line is dispatched | nothing | CODE `PosixLineEditor`, `KeyDecoder`, `LineEditor`; PURE `KeyDecoderTest`, `LineEditorTest`, `SlashMenuProjectionTest`; SIM-HARN PTY smoke |
 | HTTP 200 / listen-only discovery wording | no | `200` is "accepted", never "delivered"; listen-only is "no announce, no register", never "zero egress" because `joinGroup` emits IGMP membership traffic | nothing moved | nothing | CODE `ShellPanicCommands`, `DiscoveryCollector`; PURE `ShellPanicCommandsTest`, `ShellDiscoveryCommandsTest` |
 
 No row above claims DEVICE, a peer-side confirmation beyond the in-process
@@ -1487,7 +1487,7 @@ None changes a shipped contract.
     payload-cap and round-trip escalation rows are CODE and PURE/SIM-HARN. A
     signed JOIN proof, the fold-time authority gate, CLI host pinning and QR
     frame escalation are not recorded from a phone or a second physical phone.
-    The 769-test inventory is historical; the current count is 1,479 (§ top).
+    The 769-test inventory is historical; the current count is 1,539 (§ top).
 19. **The 2026-11-28 security closeout is evidence-bounded.** The §3.17 refusals
     are CODE plus PURE/SIM/HARN; no device walk or security proof is attached.
     A durable pin source is not implemented — persisted rows hold fingerprints,
@@ -1510,8 +1510,10 @@ None changes a shipped contract.
     off and `gates` is shell-local display state. No remote part list is exposed
     (`ServerCore` holds a server-side `PartRegistry`) and `get` is non-resumable.
     `circle rekey` is absent, peer removal is a boundary and `forget` is a
-    secret-clear builtin. Arrow-key cursor movement is parked; no auto-action
-    occurs without an explicit command and confirmation. Host `stop`/`close` is
+    secret-clear builtin. A slash menu with arrow-key navigation is available on
+    an interactive TTY; no auto-action occurs without an explicit command and
+    confirmation. Plain mode keeps numbered selection and number-key entry.
+    Host `stop`/`close` is
     not graceful teardown: the helper sockets stay bound until JVM exit and a
     restart on the same ports can fail to rebind, so `exit` is the stop path.
     The shell cases are included in the fresh `--rerun-tasks` XML.

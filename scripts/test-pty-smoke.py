@@ -94,6 +94,43 @@ def main():
         return 1
     print("PASS: prompt stays on the current line")
 
+    # Slash menu: open, move with the arrow keys, then submit with CR.
+    os.write(master, b"/")
+    menu = read_until(master, [b"flit menu:", b"\x1b[30;46m"])
+    if b"flit menu:" not in menu:
+        print("FAIL: '/' did not open the command menu")
+        stop()
+        return 1
+    print("PASS: '/' opens the command menu")
+
+    def selected(blob):
+        hits = re.findall(rb"\x1b\[30;46m([^\x1b]{1,80})\x1b\[0m", blob)
+        return hits[-1].strip() if hits else None
+
+    first = selected(menu)
+    os.write(master, b"\x1b[B")
+    moved = selected(read_until(master, [b"flit menu:", b"\x1b[30;46m"]))
+    if first is None or moved is None or moved == first:
+        print("FAIL: Down did not move the menu selection")
+        stop()
+        return 1
+    print("PASS: Down moves the menu selection")
+    os.write(master, b"\x1b[A")
+    back = selected(read_until(master, [b"flit menu:", b"\x1b[30;46m"]))
+    if back != first:
+        print("FAIL: Up did not restore the menu selection")
+        stop()
+        return 1
+    print("PASS: Up restores the menu selection")
+    os.write(master, b"\r")
+    accepted = read_until(master, [b"flit> "])
+    if b"flit menu:" in accepted:
+        print("FAIL: the menu did not close on Enter")
+        stop()
+        return 1
+    print("PASS: Enter submits the selection and closes the menu")
+
+    os.write(master, b"\x15")  # clear the submitted line without another command
     os.write(master, b"help\n")
     index = read_until(master, [b"Commands", b"Operator"])
     if b"Operator" not in index:
@@ -115,7 +152,7 @@ def main():
         return 1
     print("PASS: exit terminates cleanly")
 
-    print("PTY smoke: SIM-HARN only; no DEVICE row; number-key selection not exercised")
+    print("PTY smoke: SIM-HARN only; no DEVICE row; number-key selection not exercised; slash menu is local input handling")
     return 0
 
 

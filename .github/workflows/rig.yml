@@ -1,6 +1,6 @@
 # The rig standard, green before any commit merges:
 # Last full green test XML (2026-11-28): 463 protocol + 187 core + 257 app +
-# 572 harness = 1,479 tests, 0 failures, 0 errors, 0 skipped, read from the four
+# 632 harness = 1,539 tests, 0 failures, 0 errors, 0 skipped, read from the four
 # modules' JUnit XML from a local forced run, plus a full local rig rerun whose
 # assemblies are green after the R8 keep-rule change. Assemblies are outside the
 # XML result. CI forces fresh tasks (--rerun-tasks) and then asserts failures=0,
