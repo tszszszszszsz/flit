@@ -12,6 +12,13 @@ import app.flit.share.harness.shell.ShellGetFlow
 import app.flit.share.harness.shell.ShellSendFlow
 import app.flit.share.harness.shell.ShellHelp
 import app.flit.share.harness.shell.ShellRedact
+import app.flit.share.harness.shell.ShellPanicCommands
+import app.flit.share.harness.shell.ShellRelayCommands
+import app.flit.share.harness.shell.ShellQrCommands
+import app.flit.share.harness.shell.ShellTrustCommands
+import app.flit.share.harness.shell.ShellParcelCommands
+import app.flit.share.harness.shell.ShellCourierCommands
+import app.flit.share.harness.shell.ShellCircleCommands
 import app.flit.share.protocol.client.ProtocolClient
 import app.flit.share.protocol.client.SendTarget
 import app.flit.share.harness.shell.TermEnv
@@ -53,9 +60,62 @@ fun main(argv: Array<String>) {
         out = { line -> println(line) },
         err = { line -> System.err.println(line) },
     )
+    // Group tokens are registered so help and completion cover the W4 surface.
+    // parse-qr and bt-sim stay one-shot-only and are shown as boundaries.
+    val groupSpecs = listOf(
+        app.flit.share.harness.shell.CommandSpec(
+            name = "circle", group = "Circle", helpLine = "circle commands: create join post poll vote file receipt pad role kick leave sync",
+            detail = "Use a verb after circle. rekey is not a shell command; key rotation is host-side on departure.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "courier", group = "Carry", helpLine = "courier commands: drop carry receive status sweep",
+            detail = "Bag copies are operator steps. The shell never moves bags or posts signed events.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "parcel", group = "Carry", helpLine = "parcel commands: encode decode",
+            detail = "Camera and frame handoff are copy-only instructions. The shell pre-creates no staging directory.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "trust", group = "Operator", helpLine = "trust commands: gates trust pair",
+            detail = "Trust gates stay off by default; enabling needs a nonempty roster and a shared fingerprint.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "gates", group = "Operator", helpLine = "show or change shell-local prepare gates",
+            detail = "Gate state is shell-local; the host prepare gates remain off.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "pair", group = "Operator", helpLine = "pair a circle peer with invite and TLS anchor",
+            detail = "Shell-only onboarding through circle join with an invite and a 64-hex host pin.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "qr", group = "Operator", helpLine = "show, scan or add a pairing code",
+            detail = "Only flit://add codes with a LAN address are accepted; adding a pin requires a TTY confirmation.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "relay", group = "Operator", helpLine = "relay setup or status",
+            detail = "Relay is opt-in and last. The harness send path has no relay route; setup starts no daemon.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "panic", group = "Operator", helpLine = "send an informational panic check-in",
+            detail = "A 200 means accepted, not delivered. Forwarding is not available.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "parse-qr", group = "Operator", helpLine = "one-shot QR screenshot decoder (not in shell)", available = false,
+            detail = "Use flit-cli parse-qr from a terminal; its raw payload output is not routed through the shell redactor.",
+        ),
+        app.flit.share.harness.shell.CommandSpec(
+            name = "bt-sim", group = "Operator", helpLine = "one-shot Bluetooth pipe benchmark (not in shell)", available = false,
+            detail = "Use flit-cli bt-sim from a terminal; it calls exitProcess on failure.",
+        ),
+    )
     val registry = CommandRegistry(
         ShellCommands.builtins() + ShellDiscoveryCommands.commands() +
-            ShellGetFlow.commands() + ShellSendFlow.commands(),
+            ShellGetFlow.commands() + ShellSendFlow.commands() +
+            groupSpecs + ShellCircleCommands.commands() +
+            ShellCourierCommands.commands().filterNot { it.name == "status" } +
+            ShellParcelCommands.commands() + ShellTrustCommands.commands() +
+            ShellQrCommands.commands() + ShellRelayCommands.commands() +
+            ShellPanicCommands.commands(),
     )
     // One outer event loop owns collector startup and teardown. Repl's callback
     // is non-suspend, so a bounded inner runBlocking bridges each discovery
@@ -63,18 +123,67 @@ fun main(argv: Array<String>) {
     val status = runBlocking {
         val collector = startCollector(io, theme)
         val dispatch: suspend (List<String>, ReplIo) -> Int = { tokens, sinks ->
-            val name = registry.resolve(tokens.firstOrNull().orEmpty())?.name
-            when (name) {
-                "peers", "find", "use", "info" ->
+            val first = tokens.firstOrNull().orEmpty()
+            val grouped = when (first) {
+                "circle" -> {
+                    val t = listOf(tokens.getOrNull(1).orEmpty()) + tokens.drop(2)
+                    ShellCircleCommands.dispatch(t, sinks, theme, session, call = { argv -> oneShot(argv, sinks, "circle failed") })
+                }
+                "courier" -> {
+                    val t = listOf(tokens.getOrNull(1).orEmpty()) + tokens.drop(2)
+                    ShellCourierCommands.dispatch(t, sinks, theme, call = { argv -> oneShot(argv, sinks, "courier failed") })
+                }
+                "parcel" -> {
+                    val t = listOf(tokens.getOrNull(1).orEmpty()) + tokens.drop(2)
+                    ShellParcelCommands.dispatch(t, sinks, theme, call = { argv -> oneShot(argv, sinks, "parcel failed") })
+                }
+                "relay" -> {
+                    val t = listOf("setup") + tokens.drop(1)
+                    ShellRelayCommands.dispatch(t, sinks, theme, call = { argv -> oneShot(argv, sinks, "relay failed") })
+                }
+                "panic" -> {
+                    val t = listOf("send") + tokens.drop(1)
+                    ShellPanicCommands.dispatch(t, sinks, theme, call = { argv -> oneShot(argv, sinks, "panic failed") })
+                }
+                else -> null
+            }
+            val name = if (grouped != null) "" else registry.resolve(first)?.name
+            when {
+                grouped != null -> grouped
+                name == "peers" || name == "find" || name == "use" || name == "info" ->
                     ShellDiscoveryCommands.dispatch(tokens, sinks, theme, session, collector)
-                "list", "get" -> ShellGetFlow.dispatch(
+                name == "list" || name == "get" -> ShellGetFlow.dispatch(
                     tokens, sinks, theme, session,
                     fetchList = { target, token, pin -> kotlinx.coroutines.runBlocking { fetchList(target, token, pin) } },
                     fetchFile = { target, token, pin, file -> kotlinx.coroutines.runBlocking { fetchFile(target, token, pin, file) } },
                 )
-                "send", "serve" -> ShellSendFlow.dispatch(
+                name == "send" || name == "serve" -> ShellSendFlow.dispatch(
                     tokens, sinks, theme, session,
                     send = { target, files, offer, pin -> oneShotSend(target, files, offer, pin, sinks) },
+                )
+                name in setOf("create", "join", "post", "poll", "vote", "file", "receipt", "pad",
+                    "role", "kick", "leave", "sync") -> ShellCircleCommands.dispatch(
+                    tokens, sinks, theme, session, call = { argv -> oneShot(argv, sinks, "circle failed") },
+                )
+                name in setOf("drop", "carry", "sweep") -> ShellCourierCommands.dispatch(
+                    tokens, sinks, theme, call = { argv -> oneShot(argv, sinks, "courier command failed") },
+                )
+                name in setOf("encode", "decode") -> ShellParcelCommands.dispatch(
+                    tokens, sinks, theme, call = { argv -> oneShot(argv, sinks, "parcel command failed") },
+                )
+                name in setOf("gates", "pair") -> ShellTrustCommands.dispatch(
+                    tokens, sinks, theme, session, call = { argv -> oneShot(argv, sinks, "trust command failed") },
+                )
+                name == "qr" -> ShellQrCommands.dispatch(
+                    tokens, sinks, theme, session,
+                    sink = { pin -> sinks.out(ShellRedact.scrub(pin.toString(), session.secrets())) },
+                    selfCode = { null },
+                )
+                name == "relay" -> ShellRelayCommands.dispatch(
+                    tokens, sinks, theme, call = { argv -> oneShot(argv, sinks, "relay command failed") },
+                )
+                name == "panic" -> ShellPanicCommands.dispatch(
+                    tokens, sinks, theme, call = { argv -> oneShot(argv, sinks, "panic command failed") },
                 )
                 else -> dispatchBuiltin(tokens, registry, theme, session, sinks)
             }
@@ -200,11 +309,21 @@ private fun oneShotSend(
         if (!offer.isNullOrBlank()) { add("--pin"); add(offer) }
         if (!pin.isNullOrBlank()) { add("--host-fp"); add(pin) }
     }
+    return runOneShot(argv, io, "send failed")
+}
+
+/** Route a W4 command through the unchanged one-shot entry in a child JVM. */
+private fun oneShot(argv: List<String>, io: ReplIo, failureBody: String): Int =
+    runOneShot(argv, io, failureBody)
+
+/** Run an unchanged one-shot command in a child JVM; exitProcess stays there. */
+private fun runOneShot(argv: List<String>, io: ReplIo, failureBody: String): Int {
     return try {
         val java = System.getProperty("java.home") + "/bin/java"
         val cp = System.getProperty("java.class.path")
-        val args = listOf(java, "-cp", cp) + argv
-        val proc = ProcessBuilder(args).redirectErrorStream(false).start()
+        val proc = ProcessBuilder(
+            listOf(java, "-cp", cp, "app.flit.share.harness.HarnessKt") + argv,
+        ).redirectErrorStream(false).start()
         val stdout = proc.inputStream.bufferedReader().readLines()
         val stderr = proc.errorStream.bufferedReader().readLines()
         val code = proc.waitFor()
@@ -212,7 +331,7 @@ private fun oneShotSend(
         stderr.forEach { io.err(ShellRedact.scrub(it, emptySet())) }
         code
     } catch (_: Exception) {
-        io.err("send failed")
+        io.err(failureBody)
         1
     }
 }
